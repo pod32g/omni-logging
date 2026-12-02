@@ -1,6 +1,8 @@
 package web
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"io/fs"
 	"regexp"
@@ -205,6 +207,30 @@ func TestUIFunctionalityIsPresent(t *testing.T) {
 	} {
 		if !strings.Contains(js, want) {
 			t.Errorf("the bundle is missing %q", want)
+		}
+	}
+}
+
+// Omni UI is the shared design system of the Omni products. Its bundle is
+// copied in unedited from a release tag (omni-ui docs/ADOPTING.md): the
+// product never patches it, and a later release replaces both files at once.
+// The hashes are those of `git show 0.2.3:dist/omni-ui.css` and `…/omni-ui.js`.
+const (
+	omniUIVersion   = "0.2.3"
+	omniUICSSSHA256 = "c55e37120f2fb582825c51745ba08bace35225a79b376715d71d193533b0bdae"
+	omniUIJSSHA256  = "a3ef33869a81c9de9edc6925be804e4014ff27c3e615b6e8ec840e2c2e05e110"
+)
+
+// TestOmniUIBundleIsPinned: the Omni UI files ship beside the app bundle, at the
+// dist root and outside Vite (public/ is copied as-is), byte for byte as released.
+func TestOmniUIBundleIsPinned(t *testing.T) {
+	for name, want := range map[string]string{"omni-ui.css": omniUICSSSHA256, "omni-ui.js": omniUIJSSHA256} {
+		body := readAsset(t, name)
+		if got := fmt.Sprintf("%x", sha256.Sum256([]byte(body))); got != want {
+			t.Errorf("%s has sha256 %s, want %s (copy it unedited from the omni-ui %s tag)", name, got, want, omniUIVersion)
+		}
+		if !strings.Contains(body[:min(len(body), 200)], "Omni UI") || !strings.Contains(body[:min(len(body), 200)], " "+omniUIVersion+" ") {
+			t.Errorf("%s does not carry the Omni UI %s release header", name, omniUIVersion)
 		}
 	}
 }
