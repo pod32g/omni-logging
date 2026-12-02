@@ -207,7 +207,8 @@
 .lg-list__lead { flex: none; min-width: 84px; }
 .lg-list__ts { flex: none; font-family: var(--omni-font-family-mono); font-size: var(--omni-type-data); color: var(--omni-color-text-secondary); }
 .lg-list__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--omni-space-0-5); }
-.lg-list__name { display: flex; align-items: center; gap: var(--omni-space-2); font-weight: 600; }
+/* Wraps, so a label after a long name drops below it instead of running under the row's actions. */
+.lg-list__name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--omni-space-1) var(--omni-space-2); font-weight: 600; }
 .lg-list__code { font-family: var(--omni-font-family-mono); font-size: var(--omni-type-data); color: var(--omni-color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lg-list__meta { font-size: var(--omni-type-caption); color: var(--omni-color-text-secondary); }
 .lg-list__error { overflow-wrap: anywhere; }
