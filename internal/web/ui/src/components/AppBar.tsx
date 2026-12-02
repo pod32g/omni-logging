@@ -20,32 +20,32 @@ interface Props {
 }
 
 /**
- * The top-bar shell in operator mode (app-shell.md): skip link, brand, the
- * omni/ switcher, the five views, the command trigger and the admin token.
- * The views are client state, not routes, so the nav items are buttons that
- * carry aria-current="page".
+ * The top-bar shell in operator mode (app-shell.md, 0.4.0 top-bar variant):
+ * skip link, brand, the omni/ switcher, the five views, the command trigger
+ * and the admin token. The views are client state, not routes, so the nav
+ * items are buttons that carry aria-current="page".
  */
 export function AppBar({ view, paletteOpen, tokenOpen, onNav, onOpenPalette, onToggleToken }: Props) {
   return (
     <header className="o-shell__bar lg-bar">
-      <a className="lg-skip" href="#content">Skip to content</a>
-      <div className="o-shell__brand lg-brand">
+      <a className="o-skip" href="#content">Skip to content</a>
+      <div className="o-shell__brand">
         <span className="lg-mark" aria-hidden="true"><span /><span /><span /></span>
         <span className="o-shell__brand-name">Omni-logging</span>
       </div>
       {/* No-JS baseline of the switcher: the Omni-Link directory. ⌘K stays with
           this app's own palette, which holds its views and actions. */}
-      <a className="o-switcher lg-switcher" href="http://omni/">
+      <a className="o-switcher" href="http://omni/">
         <span className="o-switcher__prefix">omni/</span>
         <span className="o-switcher__label">Go to…</span>
       </a>
-      <nav className="lg-topnav" aria-label="Main">
+      <nav className="o-shell__topnav" aria-label="Main">
         <ul className="o-shell__nav">
           {NAV.map((n) => (
             <li key={n.id}>
               <button
                 type="button"
-                className="o-shell__link"
+                className="o-shell__link lg-navbtn"
                 data-view={n.id}
                 aria-current={view === n.id ? "page" : undefined}
                 onClick={() => onNav(n.id)}
@@ -56,9 +56,9 @@ export function AppBar({ view, paletteOpen, tokenOpen, onNav, onOpenPalette, onT
           ))}
         </ul>
       </nav>
-      <div className="lg-bar__end">
-        {/* A label, not a status: nothing measures it. */}
-        <span className="lg-label" id="env-pill">production</span>
+      <div className="o-shell__account lg-bar__end">
+        {/* An attribute label, not a status: nothing measures it. */}
+        <span className="o-attr" id="env-pill">production</span>
         <button
           type="button"
           className="o-btn o-btn--secondary lg-btn-sm"

@@ -117,28 +117,35 @@ export function LiveTail({ active, onFilter }: Props) {
   return (
     <section className="lg-view" id="view-tail" aria-labelledby="tail-title">
       <h1 className="o-visually-hidden" id="tail-title" tabIndex={-1}>Live tail</h1>
-      <div className="lg-toolbar">
-        <div className="lg-search">
+      <form
+        className="o-filter-bar lg-toolbar"
+        role="search"
+        aria-label="Filter the stream"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setEvents([]);
+          seen.current = new Set();
+          setApplied(filter.trim());
+        }}
+      >
+        <div className="o-field o-filter-bar__grow">
           <label className="o-visually-hidden" htmlFor="tail-q">Filter the stream</label>
-          <svg className="lg-search__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
-          <input
-            id="tail-q"
-            className="o-input lg-search__input"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                setEvents([]);
-                seen.current = new Set();
-                setApplied(filter.trim());
-              }
-            }}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="service=checkout-api level!=debug"
-            aria-describedby="tail-q-hint"
-          />
-          <span className="o-kbd lg-search__kbd" aria-hidden="true">enter</span>
+          <div className="o-field__control">
+            <span className="o-field__prefix" aria-hidden="true">
+              <svg className="lg-icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
+            </span>
+            <input
+              id="tail-q"
+              className="o-input lg-mono"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="service=checkout-api level!=debug"
+              aria-describedby="tail-q-hint"
+            />
+            <span className="o-field__suffix" aria-hidden="true"><span className="o-kbd">enter</span></span>
+          </div>
           <span className="o-visually-hidden" id="tail-q-hint">Press Enter to apply the filter.</span>
         </div>
         <button type="button" className="o-btn o-btn--secondary" id="tail-pause" aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
@@ -148,14 +155,14 @@ export function LiveTail({ active, onFilter }: Props) {
         <span className="lg-stream" id="tail-toggle" role="status" title={shown.title}>
           <StatusTag status={shown.status} word={shown.word} />
         </span>
-      </div>
+      </form>
 
       <div className="lg-strip">
         <p className="lg-strip__stat"><strong id="eps">{fmtNum(eps)}</strong> <span className="o-caption">events/sec</span></p>
         <span className="lg-strip__divider" aria-hidden="true" />
         <p className="lg-strip__stat"><strong id="streamed">{fmtNum(streamed)}</strong> <span className="o-caption">streamed this session</span></p>
         <span className="lg-spacer" />
-        <label className="lg-check">
+        <label className="o-check">
           <input type="checkbox" id="autoscroll" checked={autoScroll} onChange={(e) => setAutoScroll(e.target.checked)} />
           Auto-scroll
         </label>

@@ -165,46 +165,55 @@ export function Search({ active, singleKeys, onUnauthorized, handleRef }: Props)
   return (
     <section className="lg-view" id="view-search" aria-labelledby="search-title">
       <h1 className="o-visually-hidden" id="search-title" tabIndex={-1}>Search</h1>
-      <div className="lg-toolbar">
-        <form
-          className="lg-search"
-          id="search-form"
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            apply(draft);
-          }}
-        >
+      {/* The query row as an Omni UI filter bar: the field takes the spare width,
+          the rest keep theirs, and the row wraps on narrow windows. */}
+      <form
+        className="o-filter-bar lg-toolbar"
+        id="search-form"
+        role="search"
+        aria-label="Search the logs"
+        onSubmit={(e) => {
+          e.preventDefault();
+          apply(draft);
+        }}
+      >
+        <div className="o-field o-filter-bar__grow">
           <label className="o-visually-hidden" htmlFor="q">Query</label>
-          <svg className="lg-search__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
-          <input
-            id="q"
-            ref={inputRef}
-            className="o-input lg-search__input"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="level=error service=checkout-api timeout"
+          <div className="o-field__control">
+            <span className="o-field__prefix" aria-hidden="true">
+              <svg className="lg-icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
+            </span>
+            <input
+              id="q"
+              ref={inputRef}
+              className="o-input lg-mono"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="level=error service=checkout-api timeout"
+              aria-describedby={overridden ? "range-override" : undefined}
+            />
+            {singleKeys && <span className="o-field__suffix" aria-hidden="true"><span className="o-kbd">/</span></span>}
+          </div>
+        </div>
+        <div className="o-field">
+          <label className="o-visually-hidden" htmlFor="range">Time range</label>
+          <select
+            id="range"
+            className="o-input"
+            value={range}
+            onChange={(e) => apply(draft, e.target.value)}
             aria-describedby={overridden ? "range-override" : undefined}
-          />
-          {singleKeys && <span className="o-kbd lg-search__kbd" aria-hidden="true">/</span>}
-        </form>
-        <label className="o-visually-hidden" htmlFor="range">Time range</label>
-        <select
-          id="range"
-          className="o-input lg-select"
-          value={range}
-          onChange={(e) => apply(draft, e.target.value)}
-          aria-describedby={overridden ? "range-override" : undefined}
-        >
-          {RANGES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-        </select>
-        <button type="button" className="o-btn o-btn--primary" id="search-btn" onClick={() => apply(draft)}>Search</button>
+          >
+            {RANGES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+          </select>
+        </div>
+        <button type="submit" className="o-btn o-btn--primary" id="search-btn">Search</button>
         {overridden && (
           <span className="o-caption lg-note" id="range-override">The query sets its own time range, so the picker is ignored.</span>
         )}
-      </div>
+      </form>
 
       <FilterBar
         levels={levels}
@@ -217,7 +226,7 @@ export function Search({ active, singleKeys, onUnauthorized, handleRef }: Props)
 
       <section className="lg-hist" id="hist-panel" aria-labelledby="hist-title">
         <div className="lg-hist__head">
-          <h2 className="lg-card__title" id="hist-title">Events over time</h2>
+          <h2 className="lg-hist__title" id="hist-title">Events over time</h2>
           <span className="lg-hist__hover" id="hist-sub">{hover}</span>
           <span className="lg-spacer" />
           <span className="lg-hist__total">

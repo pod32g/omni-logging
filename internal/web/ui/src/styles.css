@@ -1,7 +1,7 @@
 /* Omni-logging UI: the layout Omni UI does not provide.
  *
  * Colour, type, controls, tags, notices, tables, dialogs and the palette come
- * from omni-ui.css (0.2.3), linked from index.html before this file, with
+ * from omni-ui.css (0.4.0), linked from index.html before this file, with
  * <html data-tint="cobalt" data-profile="operator">: an ops console, always
  * dark and compact (omni-ui ADR 0001 D6). This file uses --omni-* semantic
  * tokens only and defines no colours of its own; a Go test enforces that.
@@ -24,54 +24,18 @@
 .lg-mono { font-family: var(--omni-font-family-mono); }
 .lg-icon-sm { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; }
 
-/* ---------- skip link (app-shell.md; not in Omni UI 0.2.3) ---------- */
-.lg-skip {
-  position: absolute; left: var(--omni-space-2); top: -100px; z-index: 10;
-  padding: var(--omni-space-1) var(--omni-space-3); border-radius: var(--omni-radius-control);
-  background: var(--omni-color-bg-surface-raised); color: var(--omni-color-text-primary);
-}
-.lg-skip:focus { top: var(--omni-space-1-5); }
-
-/* ---------- app bar: the top-bar variant (o-shell__nav is a sidebar column in 0.2.3) ---------- */
-.lg-bar { flex-shrink: 0; gap: var(--omni-space-4); }
-.lg-brand { padding: 0; flex: none; }
+/* ---------- app bar (0.4.0 top-bar shell) ---------- */
+.lg-bar { flex-shrink: 0; }
 .lg-mark { display: inline-flex; align-items: flex-end; gap: 2px; height: 15px; }
 .lg-mark span { width: 3px; border-radius: 1px; background: var(--omni-color-text-primary); }
 .lg-mark span:nth-child(1) { height: 7px; }
 .lg-mark span:nth-child(2) { height: 15px; }
 .lg-mark span:nth-child(3) { height: 10px; }
-.lg-switcher { margin: 0; flex: none; min-height: calc(var(--omni-density-control) - 4px); }
-.lg-topnav .o-shell__nav { flex-direction: row; gap: var(--omni-space-0-5); }
-.lg-topnav .o-shell__link {
-  min-height: calc(var(--omni-density-control) - 2px); border: 0; background: transparent;
-  font: inherit; color: var(--omni-color-text-secondary); cursor: pointer; white-space: nowrap;
-}
-.lg-topnav .o-shell__link:hover { color: var(--omni-color-text-primary); background: var(--omni-color-bg-hover); }
-/* The sidebar's leading bar becomes an underline in a top bar. */
-.lg-topnav .o-shell__link[aria-current="page"] {
-  color: var(--omni-color-text-primary); background: var(--omni-color-bg-selected);
-  box-shadow: inset 0 -2px 0 var(--omni-color-accent-text);
-}
-.lg-bar__end { margin-left: auto; display: flex; align-items: center; gap: var(--omni-space-2); flex: none; }
+/* The views are client state, so the nav items are <button>s; o-shell__link
+   assumes an <a> and leaves the button's own border, ground and font. */
+.lg-navbtn { border: 0; background: transparent; font: inherit; cursor: pointer; white-space: nowrap; }
+.lg-bar__end { gap: var(--omni-space-2); }
 .lg-btn-sm { min-height: calc(var(--omni-density-control) - 4px); padding: 0 var(--omni-space-2); }
-
-/* A plain attribute label: not a status, so no glyph and no status colour. */
-.lg-label {
-  display: inline-flex; align-items: center; padding: 0 var(--omni-space-1-5);
-  border: var(--omni-border-width-hairline) solid var(--omni-color-border-subtle); border-radius: var(--omni-radius-sm);
-  font-size: var(--omni-type-caption); font-weight: 400; line-height: 1.6; color: var(--omni-color-text-secondary); white-space: nowrap;
-}
-
-/* The status dot (status-tag.md, "dot"): the glyph keeps the status colour and
-   the word stays in the text colour, so dense rows do not turn into lines of
-   coloured text. 0.2.3 has only o-tag--plain (coloured word) and a word-less
-   o-dot, so the variant is composed here. */
-.lg-dot { color: var(--omni-color-text-primary); font-weight: 500; }
-.lg-dot .o-tag__glyph { color: var(--omni-color-status-neutral-fg); }
-.lg-dot.o-tag--critical .o-tag__glyph { color: var(--omni-color-status-critical-fg); }
-.lg-dot.o-tag--warning .o-tag__glyph { color: var(--omni-color-status-warning-fg); }
-.lg-dot.o-tag--ok .o-tag__glyph { color: var(--omni-color-status-ok-fg); }
-.lg-dot.o-tag--info .o-tag__glyph { color: var(--omni-color-status-info-fg); }
 
 /* ---------- admin token notice ---------- */
 .lg-token { flex-shrink: 0; align-items: center; }
@@ -86,26 +50,22 @@
 .lg-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
 .lg-view > .o-notice { margin: var(--omni-space-2) var(--omni-space-4) 0; flex-shrink: 0; }
 
+/* The band a view's controls sit in. The search and tail rows are
+   o-filter-bar forms inside it; the Overview's is a plain row. */
 .lg-toolbar {
-  display: flex; align-items: center; flex-wrap: wrap; gap: var(--omni-space-2); flex-shrink: 0;
+  flex-shrink: 0;
   padding: var(--omni-space-2) var(--omni-space-4);
   border-bottom: var(--omni-border-width-hairline) solid var(--omni-color-border-subtle);
   background: var(--omni-color-bg-surface);
 }
+/* The query field takes its own row before it gets narrower than a query. */
+.lg-toolbar > .o-filter-bar__grow { flex-basis: 320px; }
+.lg-toolbar--row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--omni-space-2); }
 .lg-view-title { margin: 0; font-size: var(--omni-type-body); font-weight: 600; }
 .lg-select { width: auto; }
 .lg-note { flex-basis: 100%; }
 
-/* Search field with a leading icon and a key hint (o-field__prefix is not in 0.2.3). */
-.lg-search { position: relative; display: flex; align-items: center; flex: 1 1 320px; min-width: 0; }
-.lg-search__icon {
-  position: absolute; left: var(--omni-space-2-5); width: 14px; height: 14px; pointer-events: none;
-  fill: none; stroke: var(--omni-color-text-secondary); stroke-width: 1.8; stroke-linecap: round;
-}
-.lg-search__input { padding-left: 30px; padding-right: 52px; font-family: var(--omni-font-family-mono); }
-.lg-search__kbd { position: absolute; right: var(--omni-space-2); color: var(--omni-color-text-secondary); pointer-events: none; }
-
-/* ---------- filter chips (no filter chip in 0.2.3) ---------- */
+/* ---------- filter chips (a filter chip is not specified in 0.4.0) ---------- */
 .lg-filterbar {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--omni-space-1-5) var(--omni-space-3); flex-shrink: 0;
   padding: var(--omni-space-1-5) var(--omni-space-4);
@@ -132,6 +92,7 @@
   border-bottom: var(--omni-border-width-hairline) solid var(--omni-color-border-subtle);
 }
 .lg-hist__head { display: flex; align-items: baseline; gap: var(--omni-space-3); margin-bottom: var(--omni-space-1-5); }
+.lg-hist__title { margin: 0; font-size: var(--omni-type-body); font-weight: 600; }
 .lg-hist__hover { font-family: var(--omni-font-family-mono); font-size: var(--omni-type-caption); color: var(--omni-color-text-secondary); }
 .lg-hist__total { white-space: nowrap; }
 .lg-hist__total strong { font-family: var(--omni-font-family-mono); font-size: calc(var(--omni-type-body) + 3px); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -212,14 +173,13 @@
 .lg-attr:hover { color: var(--omni-color-text-primary); }
 .lg-attr__key { color: var(--omni-color-text-tertiary); }
 
-/* A code block (not in Omni UI 0.2.3). */
+/* A code block (not in Omni UI 0.4.0). */
 .lg-code {
   margin: 0; padding: var(--omni-space-2-5) var(--omni-space-3); max-height: 340px; overflow: auto;
   background: var(--omni-color-bg-sunken); border: var(--omni-border-width-hairline) solid var(--omni-color-border-subtle);
   border-radius: var(--omni-radius-control); color: var(--omni-color-text-primary);
   font-family: var(--omni-font-family-mono); font-size: var(--omni-type-data); white-space: pre;
 }
-.lg-card .lg-code { margin-top: var(--omni-space-3); }
 
 .lg-list-foot {
   display: flex; justify-content: center; flex-shrink: 0; padding: var(--omni-space-2);
@@ -244,15 +204,9 @@
 .lg-strip__stat strong { font-family: var(--omni-font-family-mono); font-size: calc(var(--omni-type-body) + 2px); font-weight: 600; font-variant-numeric: tabular-nums; }
 .lg-strip__divider { width: var(--omni-border-width-hairline); height: 16px; background: var(--omni-color-border-subtle); }
 
-/* A native checkbox with its label (no checkbox row in 0.2.3). */
-.lg-check { display: inline-flex; align-items: center; gap: var(--omni-space-2); cursor: pointer; }
-.lg-check input { width: 14px; height: 14px; margin: 0; accent-color: var(--omni-color-accent-fill); }
-
 /* ---------- overview ---------- */
 .lg-dash { padding: var(--omni-space-4); display: flex; flex-direction: column; gap: var(--omni-space-3); }
-.lg-stats { gap: var(--omni-space-3); }
-/* 0.2.3's 200 px basis gives one tile per row on a phone. */
-.lg-stats .o-stat { flex-basis: 150px; position: relative; }
+.lg-stat-link { position: relative; }
 .lg-stat-link:hover { border-color: var(--omni-color-border-strong); }
 /* The tile's label is its button, stretched over the whole tile. */
 .lg-stretch { padding: 0; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; }
@@ -260,15 +214,6 @@
 .lg-stretch:focus-visible { outline: none; }
 .lg-stretch:focus-visible::after { outline: var(--omni-focus-width) solid var(--omni-color-focus-ring); outline-offset: var(--omni-focus-offset); }
 
-/* A card with a header (not in 0.2.3; Identity asked for one too). */
-.lg-card {
-  padding: var(--omni-space-3) var(--omni-space-4); min-width: 0;
-  background: var(--omni-color-bg-surface); border: var(--omni-border-width-hairline) solid var(--omni-color-border-subtle);
-  border-radius: var(--omni-radius-card);
-}
-.lg-card__head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--omni-space-1) var(--omni-space-3); margin-bottom: var(--omni-space-2); }
-.lg-card__title { margin: 0; font-size: var(--omni-type-body); font-weight: 600; }
-.lg-card__title:focus { outline: none; }
 .lg-dash-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: var(--omni-space-3); align-items: start; }
 
 .lg-barlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--omni-space-0-5); }
@@ -308,7 +253,7 @@
 /* ---------- alerts and settings ---------- */
 .lg-columns { padding: var(--omni-space-4); display: grid; grid-template-columns: 1fr 1fr; gap: var(--omni-space-3); align-content: start; }
 .lg-column { display: flex; flex-direction: column; gap: var(--omni-space-3); min-width: 0; }
-.lg-hint { margin: var(--omni-space-1) 0 var(--omni-space-3); font-size: var(--omni-type-caption); color: var(--omni-color-text-secondary); line-height: 1.55; }
+.lg-hint { margin: 0; font-size: var(--omni-type-caption); color: var(--omni-color-text-secondary); line-height: 1.55; }
 .lg-form { display: flex; flex-direction: column; gap: var(--omni-space-3); }
 .lg-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .lg-fieldset > legend { padding: 0; margin-bottom: var(--omni-space-1-5); }
@@ -322,12 +267,8 @@
   background: var(--omni-color-bg-sunken); font-size: var(--omni-type-caption);
 }
 .lg-keychip__remove { min-height: 22px; min-width: 22px; width: 22px; color: var(--omni-color-text-secondary); }
-.lg-keys { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--omni-space-1-5) var(--omni-space-3); margin: 0; font-size: var(--omni-type-caption); }
-.lg-keys__row { display: contents; }
-.lg-keys__row > dd { margin: 0; color: var(--omni-color-text-secondary); }
-.lg-keys__row.is-off > dt, .lg-keys__row.is-off > dd { color: var(--omni-color-text-tertiary); }
-.lg-kv { margin-top: var(--omni-space-1); }
-.lg-links { margin: var(--omni-space-3) 0 0; font-size: var(--omni-type-caption); color: var(--omni-color-text-secondary); }
+.lg-keys__off > dt, .lg-keys__off > dd { color: var(--omni-color-text-tertiary); }
+.lg-links { margin: 0; font-size: var(--omni-type-caption); color: var(--omni-color-text-secondary); }
 
 /* ---------- command palette ---------- */
 .lg-pal-kind { flex: none; width: 64px; font-family: var(--omni-font-family-mono); font-size: var(--omni-type-caption); color: var(--omni-color-text-secondary); }
@@ -337,11 +278,4 @@
 /* ---------- narrow widths ---------- */
 @media (max-width: 1000px) {
   .lg-dash-grid, .lg-columns { grid-template-columns: 1fr; }
-}
-/* The top bar's nav takes its own row (app-shell.md covers the sidebar under
-   900 px, not a top bar). */
-@media (max-width: 760px) {
-  .lg-bar { height: auto; flex-wrap: wrap; row-gap: 0; padding-top: var(--omni-space-1); }
-  .lg-topnav { order: 1; flex-basis: 100%; overflow-x: auto; }
-  .lg-search { flex-basis: 100%; }
 }

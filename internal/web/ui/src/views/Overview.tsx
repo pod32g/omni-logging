@@ -76,7 +76,7 @@ export function Overview({ active, onUnauthorized, onSearch }: Props) {
 
   return (
     <section className="lg-view" id="view-dash" aria-labelledby="dash-title">
-      <div className="lg-toolbar">
+      <div className="lg-toolbar lg-toolbar--row">
         <h1 className="lg-view-title" id="dash-title" tabIndex={-1}>Overview</h1>
         <span className="lg-spacer" />
         <label className="o-visually-hidden" htmlFor="dash-range">Time range</label>
@@ -94,7 +94,7 @@ export function Overview({ active, onUnauthorized, onSearch }: Props) {
           </Notice>
         )}
 
-        <dl className="o-stats lg-stats" id="dash-tiles">
+        <dl className="o-stats" id="dash-tiles">
           {tile("Events", n(stats?.total), "in this range", () => onSearch("", range))}
           {tile("Errors", n(errCount), !loaded ? "" : errCount ? tag("critical", "needs a look") : tag("ok", "all clear"), () =>
             onSearch("level=(error,fatal)", range),
@@ -114,97 +114,105 @@ export function Overview({ active, onUnauthorized, onSearch }: Props) {
           )}
         </dl>
 
-        <section className="lg-card" aria-labelledby="dash-hist-title">
-          <div className="lg-card__head">
-            <h2 className="lg-card__title" id="dash-hist-title">Events over time</h2>
+        <section className="o-card" aria-labelledby="dash-hist-title">
+          <header className="o-card__header">
+            <h2 className="o-card__title" id="dash-hist-title">Events over time</h2>
             <span className="o-caption">
               {hist.length ? `${fmtClock(hist[0].start)} – ${fmtClock(hist[hist.length - 1].start)}` : ""}
             </span>
+          </header>
+          <div className="o-card__body">
+            <Histogram
+              size="lg"
+              loaded={loaded}
+              buckets={hist}
+              period={rangePeriod(range)}
+              hint="Drag to search a time range"
+              onSelect={(from, to) => onSearch(`from=${from.toISOString()} to=${to.toISOString()}`, range)}
+            />
           </div>
-          <Histogram
-            size="lg"
-            loaded={loaded}
-            buckets={hist}
-            period={rangePeriod(range)}
-            hint="Drag to search a time range"
-            onSelect={(from, to) => onSearch(`from=${from.toISOString()} to=${to.toISOString()}`, range)}
-          />
         </section>
 
         <div className="lg-dash-grid">
-          <section className="lg-card" aria-labelledby="dash-svc-title">
-            <div className="lg-card__head">
-              <h2 className="lg-card__title" id="dash-svc-title">Busiest services</h2>
+          <section className="o-card" aria-labelledby="dash-svc-title">
+            <header className="o-card__header">
+              <h2 className="o-card__title" id="dash-svc-title">Busiest services</h2>
               <span className="o-caption">Choose one to search it</span>
-            </div>
-            <ul className="lg-barlist" id="dash-services">
-              {loaded && services.length === 0 && <li className="o-caption">No events in this range.</li>}
-              {services.slice(0, 8).map((f) => (
-                <li key={f.value}>
-                  <button type="button" className="lg-barlist__row" onClick={() => onSearch(`service=${f.value}`, range)}>
-                    <span className="lg-barlist__top">
-                      <span className="lg-barlist__name">{f.value || "—"}</span>
-                      <span className="lg-barlist__count">{fmtNum(f.count)}</span>
-                    </span>
-                    <span className="lg-barlist__track" aria-hidden="true">
-                      <span className="lg-barlist__bar" style={{ width: `${Math.round((f.count / maxSvc) * 100)}%` }} />
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="lg-card" aria-labelledby="dash-rules-title">
-            <div className="lg-card__head"><h2 className="lg-card__title" id="dash-rules-title">Alert rules</h2></div>
-            {rules.length === 0 ? (
-              <p className="o-caption" id="dash-alerts">{loaded ? "No alert rules yet." : ""}</p>
-            ) : (
-              <ul className="lg-list" id="dash-alerts">
-                {rules.slice(0, 8).map((r) => (
-                  <li key={r.id} className="lg-list__item">
-                    <span className="lg-list__lead">
-                      <StatusTag dot status={ruleStatus(r.state, r.severity)} word={r.state ?? "unknown"} />
-                    </span>
-                    <span className="lg-list__main">
-                      <span className="lg-list__name">{r.name}</span>
-                      <span className="lg-list__code">{r.query}</span>
-                    </span>
+            </header>
+            <div className="o-card__body">
+              <ul className="lg-barlist" id="dash-services">
+                {loaded && services.length === 0 && <li className="o-caption">No events in this range.</li>}
+                {services.slice(0, 8).map((f) => (
+                  <li key={f.value}>
+                    <button type="button" className="lg-barlist__row" onClick={() => onSearch(`service=${f.value}`, range)}>
+                      <span className="lg-barlist__top">
+                        <span className="lg-barlist__name">{f.value || "—"}</span>
+                        <span className="lg-barlist__count">{fmtNum(f.count)}</span>
+                      </span>
+                      <span className="lg-barlist__track" aria-hidden="true">
+                        <span className="lg-barlist__bar" style={{ width: `${Math.round((f.count / maxSvc) * 100)}%` }} />
+                      </span>
+                    </button>
                   </li>
                 ))}
               </ul>
-            )}
+            </div>
+          </section>
+
+          <section className="o-card" aria-labelledby="dash-rules-title">
+            <header className="o-card__header"><h2 className="o-card__title" id="dash-rules-title">Alert rules</h2></header>
+            <div className="o-card__body">
+              {rules.length === 0 ? (
+                <p className="o-caption" id="dash-alerts">{loaded ? "No alert rules yet." : ""}</p>
+              ) : (
+                <ul className="lg-list" id="dash-alerts">
+                  {rules.slice(0, 8).map((r) => (
+                    <li key={r.id} className="lg-list__item">
+                      <span className="lg-list__lead">
+                        <StatusTag dot status={ruleStatus(r.state, r.severity)} word={r.state ?? "unknown"} />
+                      </span>
+                      <span className="lg-list__main">
+                        <span className="lg-list__name">{r.name}</span>
+                        <span className="lg-list__code">{r.query}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </section>
         </div>
 
-        <section className="lg-card" aria-labelledby="dash-err-title">
-          <div className="lg-card__head">
-            <h2 className="lg-card__title" id="dash-err-title">Recent errors</h2>
+        <section className="o-card" aria-labelledby="dash-err-title">
+          <header className="o-card__header">
+            <h2 className="o-card__title" id="dash-err-title">Recent errors</h2>
             <span className="o-caption">Choose one to search its service</span>
+          </header>
+          <div className="o-card__body">
+            {errors.length === 0 ? (
+              <p className="o-caption" id="dash-errors">{loaded ? "No errors in this range." : ""}</p>
+            ) : (
+              <ul className="lg-list" id="dash-errors">
+                {errors.map((e) => {
+                  const lvl = (e.level ?? "info").toLowerCase();
+                  return (
+                    <li key={e.id} className="lg-list__item">
+                      <span className="lg-list__ts">{fmtTime(e.timestamp).slice(0, 8)}</span>
+                      <span className="lg-list__lead"><StatusTag dot status={levelStatus(lvl)} word={lvl} /></span>
+                      <button
+                        type="button"
+                        className="lg-list__link"
+                        title={e.message}
+                        onClick={() => onSearch(`level=(error,fatal) service=${e.service ?? ""}`, range)}
+                      >
+                        {e.service || "—"} · {e.message || e.raw || ""}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
-          {errors.length === 0 ? (
-            <p className="o-caption" id="dash-errors">{loaded ? "No errors in this range." : ""}</p>
-          ) : (
-            <ul className="lg-list" id="dash-errors">
-              {errors.map((e) => {
-                const lvl = (e.level ?? "info").toLowerCase();
-                return (
-                  <li key={e.id} className="lg-list__item">
-                    <span className="lg-list__ts">{fmtTime(e.timestamp).slice(0, 8)}</span>
-                    <span className="lg-list__lead"><StatusTag dot status={levelStatus(lvl)} word={lvl} /></span>
-                    <button
-                      type="button"
-                      className="lg-list__link"
-                      title={e.message}
-                      onClick={() => onSearch(`level=(error,fatal) service=${e.service ?? ""}`, range)}
-                    >
-                      {e.service || "—"} · {e.message || e.raw || ""}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
         </section>
       </div>
     </section>
