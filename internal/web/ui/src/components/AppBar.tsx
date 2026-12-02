@@ -20,10 +20,11 @@ interface Props {
 }
 
 /**
- * The top-bar shell in operator mode (app-shell.md, 0.4.0 top-bar variant):
+ * The top-bar shell in operator mode (app-shell.md, top-bar variant):
  * skip link, brand, the omni/ switcher, the five views, the command trigger
  * and the admin token. The views are client state, not routes, so the nav
- * items are buttons that carry aria-current="page".
+ * items are buttons that carry aria-current="page" (button.o-shell__link,
+ * 0.5.0).
  */
 export function AppBar({ view, paletteOpen, tokenOpen, onNav, onOpenPalette, onToggleToken }: Props) {
   return (
@@ -45,7 +46,7 @@ export function AppBar({ view, paletteOpen, tokenOpen, onNav, onOpenPalette, onT
             <li key={n.id}>
               <button
                 type="button"
-                className="o-shell__link lg-navbtn"
+                className="o-shell__link"
                 data-view={n.id}
                 aria-current={view === n.id ? "page" : undefined}
                 onClick={() => onNav(n.id)}
@@ -61,7 +62,7 @@ export function AppBar({ view, paletteOpen, tokenOpen, onNav, onOpenPalette, onT
         <span className="o-attr" id="env-pill">production</span>
         <button
           type="button"
-          className="o-btn o-btn--secondary lg-btn-sm"
+          className="o-btn o-btn--secondary o-btn--compact"
           id="palette-btn"
           aria-haspopup="dialog"
           aria-expanded={paletteOpen}
@@ -73,7 +74,7 @@ export function AppBar({ view, paletteOpen, tokenOpen, onNav, onOpenPalette, onT
         </button>
         <button
           type="button"
-          className="o-btn o-btn--quiet lg-btn-sm"
+          className="o-btn o-btn--quiet o-btn--compact"
           id="token-btn"
           aria-expanded={tokenOpen}
           aria-controls="token-bar"

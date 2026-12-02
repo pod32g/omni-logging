@@ -62,16 +62,26 @@ export function Overview({ active, onUnauthorized, onSearch }: Props) {
 
   // Stat tiles (stat-tile.md): the value is never coloured; a status, when
   // there is one, is a glyph-and-word tag in the meta line. A tile that
-  // searches carries a button on its label, stretched over the tile.
-  const tile = (k: string, v: string, meta: React.ReactNode, onClick?: () => void) => (
-    <div key={k} className={`o-stat${onClick ? " lg-stat-link" : ""}`}>
-      <dt className="o-stat__label">
-        {onClick ? <button type="button" className="lg-stretch" onClick={onClick}>{k}</button> : k}
-      </dt>
-      <dd className="o-stat__value">{v}</dd>
-      {meta && <dd className="o-stat__meta">{meta}</dd>}
-    </div>
-  );
+  // searches is a link tile (o-stat--link, 0.5.0) as a whole; the views are
+  // client state, so it is a button rather than an <a>. A link tile cannot sit
+  // in a <dl>, so the strip is a <div> of spans, as the spec writes it.
+  const tile = (k: string, v: string, meta: React.ReactNode, onClick?: () => void) => {
+    const body = (
+      <>
+        <span className="o-stat__label">{k}</span>
+        <span className="o-stat__value">{v}</span>
+        {meta && <span className="o-stat__meta">{meta}</span>}
+      </>
+    );
+    return onClick ? (
+      <button key={k} type="button" className="o-stat o-stat--link lg-stat-btn" onClick={onClick}>
+        {body}
+        <span className="o-visually-hidden">. Show in Search</span>
+      </button>
+    ) : (
+      <div key={k} className="o-stat">{body}</div>
+    );
+  };
   const tag = (status: Status, word: string) => <StatusTag dot status={status} word={word} />;
 
   return (
@@ -94,7 +104,7 @@ export function Overview({ active, onUnauthorized, onSearch }: Props) {
           </Notice>
         )}
 
-        <dl className="o-stats" id="dash-tiles">
+        <div className="o-stats" id="dash-tiles">
           {tile("Events", n(stats?.total), "in this range", () => onSearch("", range))}
           {tile("Errors", n(errCount), !loaded ? "" : errCount ? tag("critical", "needs a look") : tag("ok", "all clear"), () =>
             onSearch("level=(error,fatal)", range),
@@ -112,7 +122,7 @@ export function Overview({ active, onUnauthorized, onSearch }: Props) {
               </>
             ),
           )}
-        </dl>
+        </div>
 
         <section className="o-card" aria-labelledby="dash-hist-title">
           <header className="o-card__header">

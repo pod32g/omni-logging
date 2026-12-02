@@ -130,7 +130,7 @@ export function Settings({ active, singleKeys, onSingleKeys, onUnauthorized }: P
                         <code>{k}</code>
                         <button
                           type="button"
-                          className="o-btn o-btn--quiet o-btn--icon lg-keychip__remove"
+                          className="o-btn o-btn--quiet o-btn--icon o-btn--compact"
                           onClick={() => { setKeys(keys.filter((_, j) => j !== i)); setMsg(""); }}
                         >
                           <span aria-hidden="true">×</span>

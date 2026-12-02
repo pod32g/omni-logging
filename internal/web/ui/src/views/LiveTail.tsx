@@ -136,7 +136,7 @@ export function LiveTail({ active, onFilter }: Props) {
             </span>
             <input
               id="tail-q"
-              className="o-input lg-mono"
+              className="o-input o-mono"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               autoComplete="off"

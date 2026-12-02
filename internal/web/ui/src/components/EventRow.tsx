@@ -14,6 +14,12 @@ interface Props {
  * One event as a table row plus its details row (data-table.md, `expandable`).
  * The disclosure button is the keyboard and screen-reader way in; a click
  * anywhere on the line still toggles it, as it always has.
+ *
+ * The details row is an o-table__details (0.5.0), but React owns whether it is
+ * open: its cell is only rendered when open, and j/k + Enter open it too. So
+ * the button does not use data-o-toggle, which would flip `hidden` behind
+ * React's back. The keyboard row is marked with data-o-cursor, not
+ * aria-selected: it is a cursor, not a selection.
  */
 export function EventRow({ event, isCursor, onFilter }: Props) {
   const [open, setOpen] = useState(false);
@@ -28,7 +34,7 @@ export function EventRow({ event, isCursor, onFilter }: Props) {
       <tr
         className={`lg-row${open ? " is-open" : ""}`}
         data-testid="event-row"
-        aria-selected={isCursor || undefined}
+        data-o-cursor={isCursor || undefined}
         onClick={(e) => {
           if ((e.target as HTMLElement).closest("button")) return;
           setOpen((o) => !o);
@@ -41,7 +47,7 @@ export function EventRow({ event, isCursor, onFilter }: Props) {
         <td className="lg-disclosure-cell">
           <button
             type="button"
-            className="o-btn o-btn--quiet o-btn--icon lg-disclosure"
+            className="o-btn o-btn--quiet o-btn--icon o-btn--compact lg-disclosure"
             aria-expanded={open}
             aria-controls={detailsId}
             onClick={() => setOpen((o) => !o)}
@@ -51,7 +57,7 @@ export function EventRow({ event, isCursor, onFilter }: Props) {
           </button>
         </td>
       </tr>
-      <tr className="lg-detail" id={detailsId} hidden={!open}>
+      <tr className="o-table__details" id={detailsId} hidden={!open}>
         {open && (
           <td colSpan={5}>
             <div className="lg-attrs">
@@ -61,7 +67,7 @@ export function EventRow({ event, isCursor, onFilter }: Props) {
                   <button
                     type="button"
                     key={k}
-                    className="o-btn o-btn--secondary lg-attr"
+                    className="o-btn o-btn--secondary o-btn--compact o-mono lg-attr"
                     title="Filter by this"
                     onClick={() =>
                       // Clicking narrows the search, which is the reason to have
@@ -75,7 +81,19 @@ export function EventRow({ event, isCursor, onFilter }: Props) {
                   </button>
                 ))}
             </div>
-            <pre className="lg-code">{JSON.stringify(event, null, 2)}</pre>
+            {/* The copy button is not `hidden` as the spec ships it: that is for
+                pages without the script, and this view only exists with it.
+                omni-ui.js handles the click by delegation, so a row rendered
+                later needs no omni.enhance(). */}
+            <div className="o-code">
+              <div className="o-code__bar">
+                <span className="o-code__label">Raw event</span>
+                <button type="button" className="o-btn o-btn--quiet o-btn--compact" data-o-copy="">
+                  Copy<span className="o-visually-hidden"> the raw event</span>
+                </button>
+              </div>
+              <pre>{JSON.stringify(event, null, 2)}</pre>
+            </div>
           </td>
         )}
       </tr>

@@ -186,7 +186,7 @@ export function Search({ active, singleKeys, onUnauthorized, handleRef }: Props)
             <input
               id="q"
               ref={inputRef}
-              className="o-input lg-mono"
+              className="o-input o-mono"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               autoComplete="off"
@@ -219,9 +219,7 @@ export function Search({ active, singleKeys, onUnauthorized, handleRef }: Props)
         levels={levels}
         services={services}
         query={draft}
-        wrap={wrap}
         onToggleTerm={(t) => apply(toggleTerm(draft, t))}
-        onToggleWrap={() => setWrap((w) => !w)}
       />
 
       <section className="lg-hist" id="hist-panel" aria-labelledby="hist-title">
@@ -261,6 +259,11 @@ export function Search({ active, singleKeys, onUnauthorized, handleRef }: Props)
         </p>
         {!isAgg && (
           <div className="lg-results-bar__actions">
+            {/* A display setting of the list below, as Live tail's Auto-scroll is. */}
+            <label className="o-check" htmlFor="wrap-lines">
+              <input type="checkbox" id="wrap-lines" checked={wrap} onChange={(e) => setWrap(e.target.checked)} />
+              Wrap lines
+            </label>
             <button
               type="button"
               className="o-btn o-btn--secondary"

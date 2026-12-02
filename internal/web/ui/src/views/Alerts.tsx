@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { AlertRule, Channel } from "../types";
 import { apiGet, apiSend, Unauthorized } from "../api";
 import { fmtDuration } from "../format";
@@ -29,8 +29,6 @@ export function Alerts({ active, onUnauthorized }: Props) {
   const [chanMsg, setChanMsg] = useState<Msg>(null);
   const [pendingRule, setPendingRule] = useState<AlertRule | null>(null);
   const [pendingChan, setPendingChan] = useState<Channel | null>(null);
-  const newRuleRef = useRef<HTMLButtonElement>(null);
-  const chanTitleRef = useRef<HTMLHeadingElement>(null);
   const [chan, setChan] = useState({ name: "", type: "webhook", url: "", token: "" });
 
   const load = useCallback(async () => {
@@ -105,24 +103,17 @@ export function Alerts({ active, onUnauthorized }: Props) {
     }
   }
 
-  // A confirmed delete removes the row whose button opened the dialog, so the
-  // focus omni-ui.js returned to that button is lost with it. Once the lists
-  // have re-rendered without the row (an effect, so after React's commit),
-  // put focus on something that still exists.
-  const justDeleted = useRef<"rule" | "chan" | null>(null);
-  useEffect(() => {
-    const which = justDeleted.current;
-    if (!which) return;
-    justDeleted.current = null;
-    const a = document.activeElement;
-    if (!a || a === document.body || !a.isConnected) (which === "rule" ? newRuleRef.current : chanTitleRef.current)?.focus();
-  }, [rules, channels]);
+  // A confirmed delete removes the row whose button opened the dialog.
+  // omni-ui.js (0.5.0) follows that button after the dialog closes and, once
+  // React has re-rendered without it, moves focus to the next row's first
+  // control, the previous row's, or past the emptied list (New rule; the
+  // channel form). The rows are keyed by id, so the neighbours it captured
+  // when the dialog opened are still the rows React keeps.
 
   async function deleteRule(r: AlertRule) {
     try {
       await apiSend("DELETE", `/api/v1/alerts/${r.id}`);
       if (editing?.id === r.id) setEditing(null);
-      justDeleted.current = "rule";
       await load();
     } catch (e) {
       if (e instanceof Unauthorized) onUnauthorized();
@@ -132,7 +123,6 @@ export function Alerts({ active, onUnauthorized }: Props) {
   async function deleteChannel(c: Channel) {
     try {
       await apiSend("DELETE", `/api/v1/alerts/channels/${c.id}`);
-      justDeleted.current = "chan";
       await load();
     } catch (e) {
       if (e instanceof Unauthorized) onUnauthorized();
@@ -180,14 +170,14 @@ export function Alerts({ active, onUnauthorized }: Props) {
                       <div className="lg-list__actions">
                         <button
                           type="button"
-                          className="o-btn o-btn--quiet lg-btn-sm"
+                          className="o-btn o-btn--quiet o-btn--compact"
                           onClick={() => { setEditing(r); setDryRun(""); setEditorMsg(""); }}
                         >
                           Edit<span className="o-visually-hidden"> {r.name}</span>
                         </button>
                         <button
                           type="button"
-                          className="o-btn o-btn--quiet lg-btn-sm"
+                          className="o-btn o-btn--quiet o-btn--compact"
                           {...dialogTrigger("al-confirm-rule")}
                           onClick={() => setPendingRule(r)}
                         >
@@ -203,7 +193,6 @@ export function Alerts({ active, onUnauthorized }: Props) {
                   type="button"
                   className="o-btn o-btn--secondary"
                   id="al-new"
-                  ref={newRuleRef}
                   onClick={() => { setEditing({ ...BLANK }); setDryRun(""); setEditorMsg(""); }}
                 >
                   New rule
@@ -229,7 +218,7 @@ export function Alerts({ active, onUnauthorized }: Props) {
                   </div>
                   <div className="o-field">
                     <label className="o-field__label" htmlFor="al-query">Query</label>
-                    <input id="al-query" className="o-input lg-mono" value={editing.query} onChange={(e) => set({ query: e.target.value })} />
+                    <input id="al-query" className="o-input o-mono" value={editing.query} onChange={(e) => set({ query: e.target.value })} />
                   </div>
                   <div className="o-field">
                     <label className="o-field__label" htmlFor="al-window">Window (seconds)</label>
@@ -262,28 +251,27 @@ export function Alerts({ active, onUnauthorized }: Props) {
                       {["critical", "error", "warning", "info", "debug"].map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </div>
-                  <fieldset className="lg-fieldset">
-                    <legend className="o-field__label">Notify these channels</legend>
-                    <div className="lg-chips" id="al-channels">
-                      {channels.length === 0 && <span className="o-caption">Add a channel to be notified.</span>}
-                      {channels.map((c) => (
-                        <button
-                          type="button"
-                          key={c.id}
-                          className="o-btn o-btn--secondary lg-chip"
-                          aria-pressed={editing.channels.includes(c.id)}
-                          onClick={() =>
+                  {/* Which channels a rule notifies is a choice in a form, so it
+                      is a group of checkboxes (o-checks), not toggle chips. */}
+                  <fieldset className="o-checks" id="al-channels">
+                    <legend>Notify these channels</legend>
+                    {channels.length === 0 && <span className="o-caption">Add a channel to be notified.</span>}
+                    {channels.map((c) => (
+                      <label className="o-check" key={c.id}>
+                        <input
+                          type="checkbox"
+                          checked={editing.channels.includes(c.id)}
+                          onChange={(e) =>
                             set({
-                              channels: editing.channels.includes(c.id)
-                                ? editing.channels.filter((x) => x !== c.id)
-                                : [...editing.channels, c.id],
+                              channels: e.target.checked
+                                ? [...editing.channels, c.id]
+                                : editing.channels.filter((x) => x !== c.id),
                             })
                           }
-                        >
-                          {c.name}
-                        </button>
-                      ))}
-                    </div>
+                        />
+                        {c.name}
+                      </label>
+                    ))}
                   </fieldset>
                   <label className="o-check">
                     <input id="al-enabled" type="checkbox" checked={editing.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
@@ -298,7 +286,17 @@ export function Alerts({ active, onUnauthorized }: Props) {
                     <button type="button" className="o-btn o-btn--secondary" id="al-cancel" onClick={() => setEditing(null)}>Cancel</button>
                   </div>
                 </form>
-                {dryRun && <pre className="lg-code" id="al-dryrun-out" aria-label="Test result">{dryRun}</pre>}
+                {dryRun && (
+                  <div className="o-code" id="al-dryrun-out">
+                    <div className="o-code__bar">
+                      <span className="o-code__label">Test result</span>
+                      <button type="button" className="o-btn o-btn--quiet o-btn--compact" data-o-copy="">
+                        Copy<span className="o-visually-hidden"> the test result</span>
+                      </button>
+                    </div>
+                    <pre>{dryRun}</pre>
+                  </div>
+                )}
               </div>
             </section>
           )}
@@ -306,7 +304,7 @@ export function Alerts({ active, onUnauthorized }: Props) {
 
         <div className="lg-column">
           <section className="o-card" aria-labelledby="al-chan-title">
-            <header className="o-card__header"><h2 className="o-card__title" id="al-chan-title" ref={chanTitleRef} tabIndex={-1}>Notification channels</h2></header>
+            <header className="o-card__header"><h2 className="o-card__title" id="al-chan-title">Notification channels</h2></header>
             <div className="o-card__body">
               <p className="lg-hint">
                 A <strong>webhook</strong> receives the full JSON payload; <strong>slack</strong> receives
@@ -319,7 +317,7 @@ export function Alerts({ active, onUnauthorized }: Props) {
                 <ul className="lg-list" id="al-chan-list">
                   {channels.map((c) => (
                     <li key={c.id} className="lg-list__item">
-                      <span className="lg-list__lead"><span className="o-attr lg-mono">{c.type}</span></span>
+                      <span className="lg-list__lead"><span className="o-attr o-mono">{c.type}</span></span>
                       <div className="lg-list__main">
                         <span className="lg-list__name">
                           {c.name}
@@ -328,12 +326,12 @@ export function Alerts({ active, onUnauthorized }: Props) {
                         <span className="lg-list__code">{c.url}</span>
                       </div>
                       <div className="lg-list__actions">
-                        <button type="button" className="o-btn o-btn--quiet lg-btn-sm" onClick={() => testChannel(c)}>
+                        <button type="button" className="o-btn o-btn--quiet o-btn--compact" onClick={() => testChannel(c)}>
                           Test<span className="o-visually-hidden"> {c.name}</span>
                         </button>
                         <button
                           type="button"
-                          className="o-btn o-btn--quiet lg-btn-sm"
+                          className="o-btn o-btn--quiet o-btn--compact"
                           {...dialogTrigger("al-confirm-chan")}
                           onClick={() => setPendingChan(c)}
                         >
@@ -366,7 +364,7 @@ export function Alerts({ active, onUnauthorized }: Props) {
                 <div className="o-field">
                   <label className="o-field__label" htmlFor="al-chan-url">URL</label>
                   <input
-                    id="al-chan-url" className="o-input lg-mono" value={chan.url}
+                    id="al-chan-url" className="o-input o-mono" value={chan.url}
                     onChange={(e) => setChan({ ...chan, url: e.target.value })}
                     placeholder={isNotify ? "http://omni-notify:8088" : "https://hooks.slack.com/services/..."}
                   />
@@ -374,7 +372,7 @@ export function Alerts({ active, onUnauthorized }: Props) {
                 <div className="o-field" id="al-chan-token-row">
                   <label className="o-field__label" htmlFor="al-chan-token">Token</label>
                   <input
-                    id="al-chan-token" type="password" className="o-input lg-mono" value={chan.token} autoComplete="off"
+                    id="al-chan-token" type="password" className="o-input o-mono" value={chan.token} autoComplete="off"
                     onChange={(e) => setChan({ ...chan, token: e.target.value })}
                     placeholder={isNotify ? "OMNI_NOTIFY_API_TOKEN (required)" : "bearer token (optional)"}
                     aria-describedby={isNotify ? "al-chan-token-hint" : undefined}

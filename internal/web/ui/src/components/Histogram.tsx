@@ -157,7 +157,7 @@ export function Histogram({ buckets, period, onSelect, onHover, hint, size = "sm
         <span className="o-caption">{hint}</span>
         <button
           type="button"
-          className="o-btn o-btn--quiet lg-btn-sm"
+          className="o-btn o-btn--quiet o-btn--compact"
           aria-expanded={showData}
           aria-controls={dataId}
           onClick={() => setShowData((s) => !s)}

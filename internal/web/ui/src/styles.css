@@ -1,7 +1,7 @@
 /* Omni-logging UI: the layout Omni UI does not provide.
  *
  * Colour, type, controls, tags, notices, tables, dialogs and the palette come
- * from omni-ui.css (0.4.0), linked from index.html before this file, with
+ * from omni-ui.css (0.5.0), linked from index.html before this file, with
  * <html data-tint="cobalt" data-profile="operator">: an ops console, always
  * dark and compact (omni-ui ADR 0001 D6). This file uses --omni-* semantic
  * tokens only and defines no colours of its own; a Go test enforces that.
@@ -15,27 +15,24 @@
  * therefore relative to that scroller, not the page.
  */
 
-/* body never scrolls: the shell fills the window, and the positioned shell and
-   scrollers keep absolutely positioned visually-hidden text (o-visually-hidden
-   is position:absolute) from escaping and growing the document. */
+/* body never scrolls: the shell fills the window. o-visually-hidden is
+   position:absolute; since 0.5.0 an .o-btn is positioned, so hidden text inside
+   a button stays in it, but the views' hidden headings, labels and chart
+   summaries are not in buttons. The positioned shell and scrollers keep those
+   from escaping and growing the document. */
 .lg-body { margin: 0; overflow: hidden; }
 .lg-shell { position: relative; height: 100vh; overflow: hidden; }
 .lg-spacer { flex: 1; }
-.lg-mono { font-family: var(--omni-font-family-mono); }
 .lg-icon-sm { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; }
 
-/* ---------- app bar (0.4.0 top-bar shell) ---------- */
+/* ---------- app bar (top-bar shell) ---------- */
 .lg-bar { flex-shrink: 0; }
 .lg-mark { display: inline-flex; align-items: flex-end; gap: 2px; height: 15px; }
 .lg-mark span { width: 3px; border-radius: 1px; background: var(--omni-color-text-primary); }
 .lg-mark span:nth-child(1) { height: 7px; }
 .lg-mark span:nth-child(2) { height: 15px; }
 .lg-mark span:nth-child(3) { height: 10px; }
-/* The views are client state, so the nav items are <button>s; o-shell__link
-   assumes an <a> and leaves the button's own border, ground and font. */
-.lg-navbtn { border: 0; background: transparent; font: inherit; cursor: pointer; white-space: nowrap; }
 .lg-bar__end { gap: var(--omni-space-2); }
-.lg-btn-sm { min-height: calc(var(--omni-density-control) - 4px); padding: 0 var(--omni-space-2); }
 
 /* ---------- admin token notice ---------- */
 .lg-token { flex-shrink: 0; align-items: center; }
@@ -58,14 +55,12 @@
   border-bottom: var(--omni-border-width-hairline) solid var(--omni-color-border-subtle);
   background: var(--omni-color-bg-surface);
 }
-/* The query field takes its own row before it gets narrower than a query. */
-.lg-toolbar > .o-filter-bar__grow { flex-basis: 320px; }
 .lg-toolbar--row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--omni-space-2); }
 .lg-view-title { margin: 0; font-size: var(--omni-type-body); font-weight: 600; }
 .lg-select { width: auto; }
 .lg-note { flex-basis: 100%; }
 
-/* ---------- filter chips (a filter chip is not specified in 0.4.0) ---------- */
+/* ---------- filter bar: the level and service chips are o-filter-chip ---------- */
 .lg-filterbar {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--omni-space-1-5) var(--omni-space-3); flex-shrink: 0;
   padding: var(--omni-space-1-5) var(--omni-space-4);
@@ -73,18 +68,7 @@
 }
 .lg-filterbar__group { display: flex; align-items: center; flex-wrap: wrap; gap: var(--omni-space-1-5); }
 .lg-filterbar__label { font-size: var(--omni-type-caption); color: var(--omni-color-text-secondary); }
-.lg-chip {
-  min-height: calc(var(--omni-density-control) - 4px); padding: 0 var(--omni-space-2);
-  gap: var(--omni-space-1-5); font-weight: 500; border-color: var(--omni-color-border-subtle);
-}
-.lg-chip[aria-pressed="true"] { background: var(--omni-color-bg-selected); border-color: var(--omni-color-accent-text); }
-.lg-chip__count { font-family: var(--omni-font-family-mono); font-weight: 400; color: var(--omni-color-text-secondary); font-variant-numeric: tabular-nums; }
 .lg-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--omni-space-1-5); }
-.lg-glyph { font-size: 0.85em; color: var(--omni-color-status-neutral-fg); }
-.lg-glyph--critical { color: var(--omni-color-status-critical-fg); }
-.lg-glyph--warning { color: var(--omni-color-status-warning-fg); }
-.lg-glyph--ok { color: var(--omni-color-status-ok-fg); }
-.lg-glyph--info { color: var(--omni-color-status-info-fg); }
 
 /* ---------- histogram (chart-theme.md) ---------- */
 .lg-hist {
@@ -139,7 +123,8 @@
 }
 .lg-results-bar__count { margin: 0; }
 .lg-results-bar__count strong { font-variant-numeric: tabular-nums; }
-.lg-results-bar__actions { display: flex; flex-wrap: wrap; gap: var(--omni-space-1-5); }
+.lg-results-bar__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--omni-space-1-5) var(--omni-space-2); }
+.lg-results-bar__actions > .o-check { margin-right: var(--omni-space-2); }
 
 /* ---------- event table (operator data table, expandable rows) ---------- */
 .lg-events { flex: 1; min-height: 0; border: 0; border-radius: 0; }
@@ -155,31 +140,17 @@
 .lg-events--wrap .lg-msg { white-space: pre-wrap; overflow-wrap: anywhere; }
 .lg-events--wrap .lg-row > td { vertical-align: top; padding-top: var(--omni-space-1-5); padding-bottom: var(--omni-space-1-5); }
 .lg-disclosure-cell { padding: 0; text-align: center; }
-.lg-disclosure { min-height: 24px; min-width: 24px; width: 24px; color: var(--omni-color-text-secondary); }
+.lg-disclosure { color: var(--omni-color-text-secondary); }
 .lg-disclosure svg {
   width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2;
   transition: transform var(--omni-motion-small) var(--omni-motion-easing);
 }
 .lg-disclosure[aria-expanded="true"] svg { transform: rotate(180deg); }
-/* The date heads its row group and sticks under the column headers. */
-.lg-day > th { top: calc(var(--omni-density-row) - 8px); font-family: var(--omni-font-family-mono); font-weight: 400; }
-.lg-detail > td { height: auto; padding: var(--omni-space-2) var(--omni-space-3) var(--omni-space-3); background: var(--omni-color-bg-sunken); }
 .lg-empty-row > td { height: auto; padding: 0; background: transparent; }
 .lg-attrs { display: flex; flex-wrap: wrap; gap: var(--omni-space-1-5); margin-bottom: var(--omni-space-2); }
-.lg-attr {
-  min-height: 22px; padding: 0 var(--omni-space-2); border-color: var(--omni-color-border-subtle);
-  font-family: var(--omni-font-family-mono); font-size: var(--omni-type-data); font-weight: 400; color: var(--omni-color-text-secondary);
-}
+.lg-attr { font-weight: 400; color: var(--omni-color-text-secondary); }
 .lg-attr:hover { color: var(--omni-color-text-primary); }
 .lg-attr__key { color: var(--omni-color-text-tertiary); }
-
-/* A code block (not in Omni UI 0.4.0). */
-.lg-code {
-  margin: 0; padding: var(--omni-space-2-5) var(--omni-space-3); max-height: 340px; overflow: auto;
-  background: var(--omni-color-bg-sunken); border: var(--omni-border-width-hairline) solid var(--omni-color-border-subtle);
-  border-radius: var(--omni-radius-control); color: var(--omni-color-text-primary);
-  font-family: var(--omni-font-family-mono); font-size: var(--omni-type-data); white-space: pre;
-}
 
 .lg-list-foot {
   display: flex; justify-content: center; flex-shrink: 0; padding: var(--omni-space-2);
@@ -206,13 +177,11 @@
 
 /* ---------- overview ---------- */
 .lg-dash { padding: var(--omni-space-4); display: flex; flex-direction: column; gap: var(--omni-space-3); }
-.lg-stat-link { position: relative; }
-.lg-stat-link:hover { border-color: var(--omni-color-border-strong); }
-/* The tile's label is its button, stretched over the whole tile. */
-.lg-stretch { padding: 0; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.lg-stretch::after { content: ""; position: absolute; inset: 0; border-radius: var(--omni-radius-card); }
-.lg-stretch:focus-visible { outline: none; }
-.lg-stretch:focus-visible::after { outline: var(--omni-focus-width) solid var(--omni-color-focus-ring); outline-offset: var(--omni-focus-offset); }
+/* A tile that searches is an o-stat--link. The views are client state, not
+   routes, so it is a <button>, and o-stat--link assumes an <a>: the button
+   keeps its own font and centred text (0.5.0 resets button.o-shell__link, not
+   this). */
+.lg-stat-btn { font: inherit; text-align: start; }
 
 .lg-dash-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: var(--omni-space-3); align-items: start; }
 
@@ -266,7 +235,6 @@
   border: var(--omni-border-width-hairline) solid var(--omni-color-border-subtle); border-radius: var(--omni-radius-control);
   background: var(--omni-color-bg-sunken); font-size: var(--omni-type-caption);
 }
-.lg-keychip__remove { min-height: 22px; min-width: 22px; width: 22px; color: var(--omni-color-text-secondary); }
 .lg-keys__off > dt, .lg-keys__off > dd { color: var(--omni-color-text-tertiary); }
 .lg-links { margin: 0; font-size: var(--omni-type-caption); color: var(--omni-color-text-secondary); }
 

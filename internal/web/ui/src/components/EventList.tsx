@@ -68,7 +68,7 @@ export function EventList({ events, label, cursorIdx, wrap, onFilter, listRef, e
         {groups.map((g) => (
           <tbody key={keyOf(g.day)}>
             {g.label && (
-              <tr className="lg-day">
+              <tr>
                 <th scope="rowgroup" colSpan={5}>{g.label}</th>
               </tr>
             )}
