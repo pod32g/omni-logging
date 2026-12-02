@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AlertRule, Channel } from "../types";
 import { apiGet, apiSend, Unauthorized } from "../api";
 import { fmtDuration } from "../format";
+import { ruleStatus, type Status } from "../status";
+import { ConfirmDialog, Notice, StatusTag, dialogTrigger } from "../components/omni";
+
+/** A result line shown under a form, as an inline notice in its status region. */
+type Msg = { status: Status; text: string } | null;
 
 const OPS: Record<string, string> = { gt: ">", gte: "≥", lt: "<", lte: "≤", eq: "=", ne: "≠" };
 
@@ -21,7 +26,11 @@ export function Alerts({ active, onUnauthorized }: Props) {
   const [editing, setEditing] = useState<AlertRule | null>(null);
   const [editorMsg, setEditorMsg] = useState("");
   const [dryRun, setDryRun] = useState("");
-  const [chanMsg, setChanMsg] = useState("");
+  const [chanMsg, setChanMsg] = useState<Msg>(null);
+  const [pendingRule, setPendingRule] = useState<AlertRule | null>(null);
+  const [pendingChan, setPendingChan] = useState<Channel | null>(null);
+  const newRuleRef = useRef<HTMLButtonElement>(null);
+  const chanTitleRef = useRef<HTMLHeadingElement>(null);
   const [chan, setChan] = useState({ name: "", type: "webhook", url: "", token: "" });
 
   const load = useCallback(async () => {
@@ -76,227 +85,324 @@ export function Alerts({ active, onUnauthorized }: Props) {
     if (chan.token.trim()) body.token = chan.token.trim();
     try {
       const res = await apiSend("POST", "/api/v1/alerts/channels", body);
-      if (!res.ok) { setChanMsg((await res.text()).trim()); return; }
+      if (!res.ok) { setChanMsg({ status: "critical", text: (await res.text()).trim() }); return; }
       setChan({ name: "", type: chan.type, url: "", token: "" });
-      setChanMsg("Added.");
+      setChanMsg({ status: "ok", text: "Added." });
       load();
     } catch (e) {
-      if (!(e instanceof Unauthorized)) setChanMsg((e as Error).message);
+      if (!(e instanceof Unauthorized)) setChanMsg({ status: "critical", text: (e as Error).message });
     }
   }
 
   async function testChannel(c: Channel) {
-    setChanMsg("Sending…");
+    setChanMsg({ status: "neutral", text: "Sending…" });
     try {
       const res = await apiSend("POST", `/api/v1/alerts/channels/${c.id}/test`);
       const body = (await res.json()) as { ok: boolean; error?: string };
-      setChanMsg(body.ok ? `Delivered to ${c.name}.` : `Failed: ${body.error}`);
+      setChanMsg(body.ok ? { status: "ok", text: `Delivered to ${c.name}.` } : { status: "critical", text: `Failed: ${body.error}` });
     } catch (e) {
-      if (!(e instanceof Unauthorized)) setChanMsg((e as Error).message);
+      if (!(e instanceof Unauthorized)) setChanMsg({ status: "critical", text: (e as Error).message });
+    }
+  }
+
+  // A confirmed delete removes the row whose button opened the dialog, so the
+  // focus omni-ui.js returned to that button is lost with it. Put it somewhere
+  // that still exists.
+  function refocus(fallback: HTMLElement | null) {
+    requestAnimationFrame(() => {
+      const a = document.activeElement;
+      if (!a || a === document.body || !a.isConnected) fallback?.focus();
+    });
+  }
+
+  async function deleteRule(r: AlertRule) {
+    try {
+      await apiSend("DELETE", `/api/v1/alerts/${r.id}`);
+      if (editing?.id === r.id) setEditing(null);
+      await load();
+      refocus(newRuleRef.current);
+    } catch (e) {
+      if (e instanceof Unauthorized) onUnauthorized();
+    }
+  }
+
+  async function deleteChannel(c: Channel) {
+    try {
+      await apiSend("DELETE", `/api/v1/alerts/channels/${c.id}`);
+      await load();
+      refocus(chanTitleRef.current);
+    } catch (e) {
+      if (e instanceof Unauthorized) onUnauthorized();
     }
   }
 
   const isNotify = chan.type === "omni-notify";
   const set = (patch: Partial<AlertRule>) => setEditing((r) => (r ? { ...r, ...patch } : r));
 
+
   return (
-    <section className="view" id="view-alerts">
-      <div className="settings">
-        <div className="settings-col">
-          <div className="card">
-            <h3>Alert rules</h3>
-            <p className="hint">
+    <section className="lg-view" id="view-alerts" aria-labelledby="alerts-title">
+      <h1 className="o-visually-hidden" id="alerts-title" tabIndex={-1}>Alerts</h1>
+      <div className="lg-scroll lg-columns">
+        <div className="lg-column">
+          <section className="lg-card" aria-labelledby="al-rules-title">
+            <h2 className="lg-card__title" id="al-rules-title">Alert rules</h2>
+            <p className="lg-hint">
               A rule is a query, a window and a threshold. Any search works, including an aggregation
               like <code>level=error | stats count by service</code>. Notifications are sent when a
               rule changes state, not on every check.
             </p>
-            <div className="rules" id="al-rules">
-              {rules.length === 0 && <span className="hint">No alert rules yet.</span>}
-              {rules.map((r) => (
-                <div key={r.id} className="rule">
-                  <span className={`rule-state ${r.state ?? "unknown"}`} title={`state: ${r.state ?? "unknown"}`} />
-                  <div className="rule-main">
-                    <div className="rule-name">
-                      {r.name}
-                      {!r.enabled && <span className="rule-off">disabled</span>}
+            {rules.length === 0 ? (
+              <p className="o-caption" id="al-rules">No alert rules yet.</p>
+            ) : (
+              <ul className="lg-list" id="al-rules">
+                {rules.map((r) => (
+                  <li key={r.id} className="lg-list__item lg-list__item--top">
+                    <span className="lg-list__lead">
+                      <StatusTag dot status={ruleStatus(r.state, r.severity)} word={r.state ?? "unknown"} />
+                    </span>
+                    <div className="lg-list__main">
+                      <span className="lg-list__name">
+                        {r.name}
+                        {!r.enabled && <span className="lg-label">disabled</span>}
+                      </span>
+                      <span className="lg-list__code">{r.query}</span>
+                      <span className="lg-list__meta">
+                        {OPS[r.condition.op]} {r.condition.value} · window {fmtDuration(r.window_seconds)} ·
+                        every {fmtDuration(r.interval_seconds)} · {r.severity ?? "warning"} · last {r.last_value ?? 0}
+                      </span>
+                      {r.last_error && <span className="o-field__error lg-list__error">{r.last_error}</span>}
                     </div>
-                    <div className="rule-query">{r.query}</div>
-                    <div className="rule-meta">
-                      {OPS[r.condition.op]} {r.condition.value} · window {fmtDuration(r.window_seconds)} ·
-                      every {fmtDuration(r.interval_seconds)} · {r.severity ?? "warning"} · last {r.last_value ?? 0}
+                    <div className="lg-list__actions">
+                      <button
+                        type="button"
+                        className="o-btn o-btn--quiet lg-btn-sm"
+                        onClick={() => { setEditing(r); setDryRun(""); setEditorMsg(""); }}
+                      >
+                        Edit<span className="o-visually-hidden"> {r.name}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="o-btn o-btn--quiet lg-btn-sm"
+                        {...dialogTrigger("al-confirm-rule")}
+                        onClick={() => setPendingRule(r)}
+                      >
+                        Delete<span className="o-visually-hidden"> {r.name}</span>
+                      </button>
                     </div>
-                    {r.last_error && <div className="rule-err">{r.last_error}</div>}
-                  </div>
-                  <div className="rule-actions">
-                    <button className="chip" onClick={() => { setEditing(r); setDryRun(""); setEditorMsg(""); }}>Edit</button>
-                    <button
-                      className="chip"
-                      onClick={async () => {
-                        await apiSend("DELETE", `/api/v1/alerts/${r.id}`);
-                        load();
-                      }}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="set-actions">
-              <button className="chip" id="al-new" onClick={() => { setEditing({ ...BLANK }); setDryRun(""); setEditorMsg(""); }}>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="lg-actions">
+              <button
+                type="button"
+                className="o-btn o-btn--secondary"
+                id="al-new"
+                ref={newRuleRef}
+                onClick={() => { setEditing({ ...BLANK }); setDryRun(""); setEditorMsg(""); }}
+              >
                 New rule
               </button>
             </div>
-          </div>
+          </section>
 
           {editing && (
-            <div className="card" id="al-editor">
-              <h3 id="al-editor-title">{editing.id ? "Edit rule" : "New rule"}</h3>
-              <div className="set-row">
-                <label htmlFor="al-name">Name</label>
-                <input id="al-name" value={editing.name} onChange={(e) => set({ name: e.target.value })} placeholder="error spike" />
-              </div>
-              <div className="set-row">
-                <label htmlFor="al-query">Query</label>
-                <input id="al-query" className="mono" value={editing.query} onChange={(e) => set({ query: e.target.value })} />
-              </div>
-              <div className="set-row">
-                <label htmlFor="al-window">Window (seconds) — how far back each check looks</label>
-                <input id="al-window" type="number" min={10} value={editing.window_seconds}
-                       onChange={(e) => set({ window_seconds: parseInt(e.target.value, 10) || 0 })} />
-              </div>
-              <div className="set-row">
-                <label htmlFor="al-interval">Interval (seconds) — how often to check</label>
-                <input id="al-interval" type="number" min={10} value={editing.interval_seconds}
-                       onChange={(e) => set({ interval_seconds: parseInt(e.target.value, 10) || 0 })} />
-              </div>
-              <div className="set-row">
-                <label>Fire when the value is</label>
-                <div className="cond-row">
-                  <select id="al-op" value={editing.condition.op}
-                          onChange={(e) => set({ condition: { ...editing.condition, op: e.target.value } })}>
-                    {Object.entries(OPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            <section className="lg-card" id="al-editor" aria-labelledby="al-editor-title">
+              <h2 className="lg-card__title" id="al-editor-title">{editing.id ? "Edit rule" : "New rule"}</h2>
+              <form
+                className="lg-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  saveRule();
+                }}
+              >
+                <div className="o-field">
+                  <label className="o-field__label" htmlFor="al-name">Name</label>
+                  <input id="al-name" className="o-input" value={editing.name} onChange={(e) => set({ name: e.target.value })} placeholder="error spike" />
+                </div>
+                <div className="o-field">
+                  <label className="o-field__label" htmlFor="al-query">Query</label>
+                  <input id="al-query" className="o-input lg-mono" value={editing.query} onChange={(e) => set({ query: e.target.value })} />
+                </div>
+                <div className="o-field">
+                  <label className="o-field__label" htmlFor="al-window">Window (seconds)</label>
+                  <input id="al-window" className="o-input" type="number" min={10} value={editing.window_seconds} aria-describedby="al-window-help"
+                         onChange={(e) => set({ window_seconds: parseInt(e.target.value, 10) || 0 })} />
+                  <span className="o-field__help" id="al-window-help">How far back each check looks.</span>
+                </div>
+                <div className="o-field">
+                  <label className="o-field__label" htmlFor="al-interval">Interval (seconds)</label>
+                  <input id="al-interval" className="o-input" type="number" min={10} value={editing.interval_seconds} aria-describedby="al-interval-help"
+                         onChange={(e) => set({ interval_seconds: parseInt(e.target.value, 10) || 0 })} />
+                  <span className="o-field__help" id="al-interval-help">How often to check.</span>
+                </div>
+                <fieldset className="lg-fieldset">
+                  <legend className="o-field__label">Fire when the value is</legend>
+                  <div className="lg-cond">
+                    <label className="o-visually-hidden" htmlFor="al-op">Comparison</label>
+                    <select id="al-op" className="o-input lg-cond__op" value={editing.condition.op}
+                            onChange={(e) => set({ condition: { ...editing.condition, op: e.target.value } })}>
+                      {Object.entries(OPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    </select>
+                    <label className="o-visually-hidden" htmlFor="al-value">Threshold</label>
+                    <input id="al-value" className="o-input" type="number" step="any" value={editing.condition.value}
+                           onChange={(e) => set({ condition: { ...editing.condition, value: parseFloat(e.target.value) || 0 } })} />
+                  </div>
+                </fieldset>
+                <div className="o-field">
+                  <label className="o-field__label" htmlFor="al-severity">Severity</label>
+                  <select id="al-severity" className="o-input" value={editing.severity ?? "warning"} onChange={(e) => set({ severity: e.target.value })}>
+                    {["critical", "error", "warning", "info", "debug"].map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
-                  <input id="al-value" type="number" step="any" value={editing.condition.value}
-                         onChange={(e) => set({ condition: { ...editing.condition, value: parseFloat(e.target.value) || 0 } })} />
                 </div>
-              </div>
-              <div className="set-row">
-                <label htmlFor="al-severity">Severity</label>
-                <select id="al-severity" value={editing.severity ?? "warning"} onChange={(e) => set({ severity: e.target.value })}>
-                  {["critical", "error", "warning", "info", "debug"].map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </div>
-              <div className="set-row">
-                <label>Notify these channels</label>
-                <div className="keys" id="al-channels">
-                  {channels.length === 0 && <span className="hint">Add a channel to be notified.</span>}
-                  {channels.map((c) => (
-                    <span
-                      key={c.id}
-                      className={`chan-pick${editing.channels.includes(c.id) ? " is-on" : ""}`}
-                      onClick={() =>
-                        set({
-                          channels: editing.channels.includes(c.id)
-                            ? editing.channels.filter((x) => x !== c.id)
-                            : [...editing.channels, c.id],
-                        })
-                      }
-                    >
-                      {c.name}
-                    </span>
-                  ))}
+                <fieldset className="lg-fieldset">
+                  <legend className="o-field__label">Notify these channels</legend>
+                  <div className="lg-chips" id="al-channels">
+                    {channels.length === 0 && <span className="o-caption">Add a channel to be notified.</span>}
+                    {channels.map((c) => (
+                      <button
+                        type="button"
+                        key={c.id}
+                        className="o-btn o-btn--secondary lg-chip"
+                        aria-pressed={editing.channels.includes(c.id)}
+                        onClick={() =>
+                          set({
+                            channels: editing.channels.includes(c.id)
+                              ? editing.channels.filter((x) => x !== c.id)
+                              : [...editing.channels, c.id],
+                          })
+                        }
+                      >
+                        {c.name}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <label className="lg-check">
+                  <input id="al-enabled" type="checkbox" checked={editing.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+                  Enabled
+                </label>
+                {editorMsg && (
+                  <Notice status="critical" id="al-editor-msg" role="alert">{editorMsg}</Notice>
+                )}
+                <div className="lg-actions">
+                  <button type="submit" className="o-btn o-btn--primary" id="al-save">Save rule</button>
+                  <button type="button" className="o-btn o-btn--secondary" id="al-dryrun" onClick={testRule}>Test now</button>
+                  <button type="button" className="o-btn o-btn--secondary" id="al-cancel" onClick={() => setEditing(null)}>Cancel</button>
                 </div>
-              </div>
-              <div className="set-row">
-                <label htmlFor="al-enabled">Enabled</label>
-                <input id="al-enabled" type="checkbox" checked={editing.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
-              </div>
-              <div className="set-actions">
-                <button className="btn-primary" id="al-save" onClick={saveRule}>Save rule</button>
-                <button className="chip" id="al-dryrun" onClick={testRule}>Test now</button>
-                <button className="chip" id="al-cancel" onClick={() => setEditing(null)}>Cancel</button>
-                <span className="cfg-msg err" id="al-editor-msg">{editorMsg}</span>
-              </div>
-              {dryRun && <pre className="dryrun" id="al-dryrun-out">{dryRun}</pre>}
-            </div>
+              </form>
+              {dryRun && <pre className="lg-code" id="al-dryrun-out" aria-label="Test result">{dryRun}</pre>}
+            </section>
           )}
         </div>
 
-        <div className="settings-col">
-          <div className="card">
-            <h3>Notification channels</h3>
-            <p className="hint">
+        <div className="lg-column">
+          <section className="lg-card" aria-labelledby="al-chan-title">
+            <h2 className="lg-card__title" id="al-chan-title" ref={chanTitleRef} tabIndex={-1}>Notification channels</h2>
+            <p className="lg-hint">
               A <strong>webhook</strong> receives the full JSON payload; <strong>slack</strong> receives
               a rendered <code>{'{"text"}'}</code>; <strong>omni-notify</strong> posts an event to an{" "}
               <a href="https://github.com/pod32g/omni-notify">Omni-Notify</a> server, which handles
               deduplication, routing and delivery to Discord/Telegram/SMTP. The server makes outbound
               requests to these URLs.
             </p>
-            <div className="chans" id="al-chan-list">
-              {channels.map((c) => (
-                <div key={c.id} className="chan">
-                  <span className="chan-type">{c.type}</span>
-                  <div className="chan-main">
-                    <div className="chan-name">
-                      {c.name}
-                      {c.token && <span className="chan-auth">🔒 authenticated</span>}
+            {channels.length > 0 && (
+              <ul className="lg-list" id="al-chan-list">
+                {channels.map((c) => (
+                  <li key={c.id} className="lg-list__item">
+                    <span className="lg-list__lead"><span className="lg-label lg-mono">{c.type}</span></span>
+                    <div className="lg-list__main">
+                      <span className="lg-list__name">
+                        {c.name}
+                        {c.token && <span className="lg-label">authenticated</span>}
+                      </span>
+                      <span className="lg-list__code">{c.url}</span>
                     </div>
-                    <div className="chan-url">{c.url}</div>
-                  </div>
-                  <div className="rule-actions">
-                    <button className="chip" onClick={() => testChannel(c)}>Test</button>
-                    <button
-                      className="chip"
-                      onClick={async () => { await apiSend("DELETE", `/api/v1/alerts/channels/${c.id}`); load(); }}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="set-row">
-              <label htmlFor="al-chan-name">Name</label>
-              <input id="al-chan-name" value={chan.name} onChange={(e) => setChan({ ...chan, name: e.target.value })} placeholder="ops" />
-            </div>
-            <div className="set-row">
-              <label htmlFor="al-chan-type">Type</label>
-              <select id="al-chan-type" value={chan.type} onChange={(e) => setChan({ ...chan, type: e.target.value })}>
-                <option value="webhook">webhook</option>
-                <option value="slack">slack</option>
-                <option value="omni-notify">omni-notify</option>
-              </select>
-            </div>
-            <div className="set-row">
-              <label htmlFor="al-chan-url">URL</label>
-              <input
-                id="al-chan-url" className="mono" value={chan.url}
-                onChange={(e) => setChan({ ...chan, url: e.target.value })}
-                placeholder={isNotify ? "http://omni-notify:8088" : "https://hooks.slack.com/services/..."}
-              />
-            </div>
-            <div className="set-row" id="al-chan-token-row">
-              <label htmlFor="al-chan-token">Token</label>
-              <input
-                id="al-chan-token" type="password" className="mono" value={chan.token}
-                onChange={(e) => setChan({ ...chan, token: e.target.value })}
-                placeholder={isNotify ? "OMNI_NOTIFY_API_TOKEN (required)" : "bearer token (optional)"}
-              />
-            </div>
-            {isNotify && (
-              <p className="hint" id="al-chan-token-hint">
-                Sent as <code>Authorization: Bearer</code>. Omni-Notify requires one — its{" "}
-                <code>OMNI_NOTIFY_API_TOKEN</code>. Stored server-side and never read back.
-              </p>
+                    <div className="lg-list__actions">
+                      <button type="button" className="o-btn o-btn--quiet lg-btn-sm" onClick={() => testChannel(c)}>
+                        Test<span className="o-visually-hidden"> {c.name}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="o-btn o-btn--quiet lg-btn-sm"
+                        {...dialogTrigger("al-confirm-chan")}
+                        onClick={() => setPendingChan(c)}
+                      >
+                        Delete<span className="o-visually-hidden"> {c.name}</span>
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             )}
-            <div className="set-actions">
-              <button className="btn-primary" id="al-chan-add" onClick={addChannel}>Add channel</button>
-              <span className="cfg-msg" id="al-chan-msg">{chanMsg}</span>
-            </div>
-          </div>
+            <form
+              className="lg-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                addChannel();
+              }}
+            >
+              <div className="o-field">
+                <label className="o-field__label" htmlFor="al-chan-name">Name</label>
+                <input id="al-chan-name" className="o-input" value={chan.name} onChange={(e) => setChan({ ...chan, name: e.target.value })} placeholder="ops" />
+              </div>
+              <div className="o-field">
+                <label className="o-field__label" htmlFor="al-chan-type">Type</label>
+                <select id="al-chan-type" className="o-input" value={chan.type} onChange={(e) => setChan({ ...chan, type: e.target.value })}>
+                  <option value="webhook">webhook</option>
+                  <option value="slack">slack</option>
+                  <option value="omni-notify">omni-notify</option>
+                </select>
+              </div>
+              <div className="o-field">
+                <label className="o-field__label" htmlFor="al-chan-url">URL</label>
+                <input
+                  id="al-chan-url" className="o-input lg-mono" value={chan.url}
+                  onChange={(e) => setChan({ ...chan, url: e.target.value })}
+                  placeholder={isNotify ? "http://omni-notify:8088" : "https://hooks.slack.com/services/..."}
+                />
+              </div>
+              <div className="o-field" id="al-chan-token-row">
+                <label className="o-field__label" htmlFor="al-chan-token">Token</label>
+                <input
+                  id="al-chan-token" type="password" className="o-input lg-mono" value={chan.token} autoComplete="off"
+                  onChange={(e) => setChan({ ...chan, token: e.target.value })}
+                  placeholder={isNotify ? "OMNI_NOTIFY_API_TOKEN (required)" : "bearer token (optional)"}
+                  aria-describedby={isNotify ? "al-chan-token-hint" : undefined}
+                />
+                {isNotify && (
+                  <span className="o-field__help" id="al-chan-token-hint">
+                    Sent as <code>Authorization: Bearer</code>. Omni-Notify requires one — its{" "}
+                    <code>OMNI_NOTIFY_API_TOKEN</code>. Stored server-side and never read back.
+                  </span>
+                )}
+              </div>
+              <div className="lg-actions">
+                <button type="submit" className="o-btn o-btn--primary" id="al-chan-add">Add channel</button>
+              </div>
+              <div id="al-chan-msg" role="status">
+                {chanMsg && <Notice status={chanMsg.status}>{chanMsg.text}</Notice>}
+              </div>
+            </form>
+          </section>
         </div>
       </div>
+
+      <ConfirmDialog
+        id="al-confirm-rule"
+        title={`Delete the rule “${pendingRule?.name ?? ""}”?`}
+        body="It will no longer be checked or send notifications. This can't be undone."
+        confirmLabel="Delete rule"
+        onConfirm={() => pendingRule && deleteRule(pendingRule)}
+      />
+      <ConfirmDialog
+        id="al-confirm-chan"
+        title={`Delete the channel “${pendingChan?.name ?? ""}”?`}
+        body="No rule will notify it any more. This can't be undone."
+        confirmLabel="Delete channel"
+        onConfirm={() => pendingChan && deleteChannel(pendingChan)}
+      />
     </section>
   );
 }

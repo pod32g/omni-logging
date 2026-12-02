@@ -8,53 +8,79 @@ const NAV: { id: ViewName; label: string }[] = [
   { id: "settings", label: "Settings" },
 ];
 
+const isApple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
 interface Props {
   view: ViewName;
-  theme: string;
+  paletteOpen: boolean;
+  tokenOpen: boolean;
   onNav: (v: ViewName) => void;
-  onCycleTheme: () => void;
   onOpenPalette: () => void;
   onToggleToken: () => void;
 }
 
-export function AppBar({ view, theme, onNav, onCycleTheme, onOpenPalette, onToggleToken }: Props) {
+/**
+ * The top-bar shell in operator mode (app-shell.md): skip link, brand, the
+ * omni/ switcher, the five views, the command trigger and the admin token.
+ * The views are client state, not routes, so the nav items are buttons that
+ * carry aria-current="page".
+ */
+export function AppBar({ view, paletteOpen, tokenOpen, onNav, onOpenPalette, onToggleToken }: Props) {
   return (
-    <header className="appbar">
-      <div className="brand">
-        <div className="mark"><span /><span /><span /></div>
-        <div className="wordmark"><strong>Omni</strong><span>logging</span></div>
+    <header className="o-shell__bar lg-bar">
+      <a className="lg-skip" href="#content">Skip to content</a>
+      <div className="o-shell__brand lg-brand">
+        <span className="lg-mark" aria-hidden="true"><span /><span /><span /></span>
+        <span className="o-shell__brand-name">Omni-logging</span>
       </div>
-      <nav className="nav">
-        {NAV.map((n) => (
-          <button
-            key={n.id}
-            className={`nav-item${view === n.id ? " is-active" : ""}`}
-            data-view={n.id}
-            onClick={() => onNav(n.id)}
-          >
-            {n.label}
-          </button>
-        ))}
+      {/* No-JS baseline of the switcher: the Omni-Link directory. ⌘K stays with
+          this app's own palette, which holds its views and actions. */}
+      <a className="o-switcher lg-switcher" href="http://omni/">
+        <span className="o-switcher__prefix">omni/</span>
+        <span className="o-switcher__label">Go to…</span>
+      </a>
+      <nav className="lg-topnav" aria-label="Main">
+        <ul className="o-shell__nav">
+          {NAV.map((n) => (
+            <li key={n.id}>
+              <button
+                type="button"
+                className="o-shell__link"
+                data-view={n.id}
+                aria-current={view === n.id ? "page" : undefined}
+                onClick={() => onNav(n.id)}
+              >
+                {n.label}
+              </button>
+            </li>
+          ))}
+        </ul>
       </nav>
-      <div className="account">
-        <div className="env" id="env-pill"><i className="dot dot-ok" /><span>production</span></div>
-        <button className="kbd-btn" id="palette-btn" title="Command palette (⌘K)" onClick={onOpenPalette}>
-          <svg viewBox="0 0 24 24">
-            <rect x="3" y="4" width="18" height="16" rx="2" />
-            <path d="M7 9h.01M11 9h.01M15 9h.01M7 14h10" />
-          </svg>
+      <div className="lg-bar__end">
+        {/* A label, not a status: nothing measures it. */}
+        <span className="lg-label" id="env-pill">production</span>
+        <button
+          type="button"
+          className="o-btn o-btn--secondary lg-btn-sm"
+          id="palette-btn"
+          aria-haspopup="dialog"
+          aria-expanded={paletteOpen}
+          aria-keyshortcuts="Meta+K Control+K"
+          onClick={onOpenPalette}
+        >
+          <span className="o-visually-hidden">Command palette</span>
+          <span className="o-kbd" aria-hidden="true">{isApple ? "⌘K" : "Ctrl K"}</span>
         </button>
         <button
-          className="theme-toggle"
-          id="theme-toggle"
-          title={`Theme: ${theme} (click to change)`}
-          onClick={onCycleTheme}
+          type="button"
+          className="o-btn o-btn--quiet lg-btn-sm"
+          id="token-btn"
+          aria-expanded={tokenOpen}
+          aria-controls="token-bar"
+          onClick={onToggleToken}
         >
-          <svg className="ti ti-system" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="1.5" /><path d="M8 21h8M12 17v4" /></svg>
-          <svg className="ti ti-light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19" /></svg>
-          <svg className="ti ti-dark" viewBox="0 0 24 24"><path d="M21 13a8 8 0 11-9.5-9.5A6.5 6.5 0 0021 13z" /></svg>
+          Admin token
         </button>
-        <button className="avatar" id="token-btn" title="Set admin token" onClick={onToggleToken}>DI</button>
       </div>
     </header>
   );

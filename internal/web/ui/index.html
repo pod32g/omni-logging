@@ -1,14 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-tint="cobalt" data-profile="operator">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Omni-logging</title>
-  <!-- External, not inline: the server's CSP is script-src 'self' with no
-       'unsafe-inline', so an inline bootstrap would be blocked. -->
-  <script src="./theme-init.js"></script>
+  <!-- Omni UI 0.2.3, copied unedited from the omni-ui tag and served beside the
+       app bundle, outside Vite. It loads before the app's own stylesheet. The
+       script is external, not inline: the server's CSP is script-src 'self'. -->
+  <link rel="stylesheet" href="./omni-ui.css?v=0.2.3" />
+  <script src="./omni-ui.js?v=0.2.3"></script>
 </head>
-<body>
+<body class="lg-body">
   <div id="root"></div>
   <script type="module" src="/src/main.tsx"></script>
 </body>

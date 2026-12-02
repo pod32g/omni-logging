@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 export interface Command {
-  kind: string;
+  kind: "go" | "filter" | "act" | "search";
   label: string;
   run: () => void;
 }
+
+const KIND: Record<Command["kind"], string> = { go: "Go to", filter: "Filter", act: "Action", search: "Search" };
 
 interface Props {
   open: boolean;
@@ -14,30 +16,43 @@ interface Props {
   onSearch: (term: string) => void;
 }
 
+/**
+ * The command palette as an Omni UI `o-palette` (app-shell.md): a native modal
+ * <dialog> holding a combobox over a listbox.
+ *
+ * React owns it rather than omni-ui.js: the bundle's palette only lists
+ * omni/ product links, while this one holds the app's views, filters and a
+ * search. The element is not given id="o-palette", so omni-ui.js leaves it
+ * and ⌘K alone.
+ */
 export function CommandPalette({ open, commands, onClose, onSearch }: Props) {
   const [term, setTerm] = useState("");
   const [sel, setSel] = useState(0);
+  const dlgRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    if (open) {
-      setTerm("");
-      setSel(0);
-      inputRef.current?.focus();
-    }
-  }, [open]);
-
-  const items = useMemo(() => {
+  const items = useMemo<Command[]>(() => {
     const t = term.trim().toLowerCase();
     const matched = commands.filter((c) => !t || c.label.toLowerCase().includes(t));
     if (!t) return matched;
-    return [
-      { kind: "search", label: `Search for “${term.trim()}”`, run: () => onSearch(term.trim()) },
-      ...matched,
-    ];
+    return [{ kind: "search", label: `Search for “${term.trim()}”`, run: () => onSearch(term.trim()) }, ...matched];
   }, [term, commands, onSearch]);
 
-  if (!open) return null;
+  // The dialog is always mounted; `open` drives showModal()/close().
+  useEffect(() => {
+    const d = dlgRef.current;
+    if (!d) return;
+    if (open && !d.open) {
+      returnTo.current = document.activeElement as HTMLElement | null;
+      setTerm("");
+      setSel(0);
+      d.showModal();
+      inputRef.current?.focus();
+    } else if (!open && d.open) {
+      d.close();
+    }
+  }, [open]);
 
   const choose = (i: number) => {
     const it = items[i];
@@ -47,17 +62,38 @@ export function CommandPalette({ open, commands, onClose, onSearch }: Props) {
   };
 
   return (
-    <div
-      className="palette-scrim"
+    <dialog
+      ref={dlgRef}
+      className="o-palette"
       id="palette"
+      aria-labelledby="pal-title"
+      // Escape (the native cancel) and close() both end here.
+      onClose={() => {
+        onClose();
+        // Back to where the user was; after a command that switched views,
+        // to the new view's heading instead (app-shell.md, focus management).
+        const back = returnTo.current;
+        returnTo.current = null;
+        if (back && back.isConnected && back.getClientRects().length) back.focus();
+        else document.querySelector<HTMLElement>("#content .lg-view-host:not([hidden]) h1")?.focus();
+      }}
       onClick={(e) => {
+        // A click on the backdrop lands on the <dialog> itself.
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="palette">
+      <h2 className="o-visually-hidden" id="pal-title">Command palette</h2>
+      <div className="o-palette__input-row">
         <input
           id="pal-input"
           ref={inputRef}
+          className="o-palette__input"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="pal-list"
+          aria-autocomplete="list"
+          aria-activedescendant={items.length ? `pal-opt-${sel}` : undefined}
+          aria-label="Jump to a view, filter a level, or search"
           value={term}
           placeholder="Jump to a view, filter a level, or search…"
           autoComplete="off"
@@ -67,36 +103,49 @@ export function CommandPalette({ open, commands, onClose, onSearch }: Props) {
             setSel(0);
           }}
           onKeyDown={(e) => {
+            const n = Math.max(1, items.length);
             if (e.key === "ArrowDown") {
               e.preventDefault();
-              setSel((s) => (s + 1) % Math.max(1, items.length));
+              setSel((s) => (s + 1) % n);
             } else if (e.key === "ArrowUp") {
               e.preventDefault();
-              setSel((s) => (s - 1 + items.length) % Math.max(1, items.length));
+              setSel((s) => (s - 1 + n) % n);
+            } else if (e.key === "Home") {
+              e.preventDefault();
+              setSel(0);
+            } else if (e.key === "End") {
+              e.preventDefault();
+              setSel(n - 1);
             } else if (e.key === "Enter") {
               e.preventDefault();
               choose(sel);
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              onClose();
             }
           }}
         />
-        <div className="pal-list" id="pal-list">
-          {items.length === 0 && <div className="pal-empty">Nothing matches.</div>}
-          {items.map((it, i) => (
-            <div
-              key={it.kind + it.label}
-              className={`pal-item${i === sel ? " is-sel" : ""}`}
-              onMouseEnter={() => setSel(i)}
-              onClick={() => choose(i)}
-            >
-              <span className="pal-kind">{it.kind}</span>
-              <span className="pal-label">{it.label}</span>
-            </div>
-          ))}
-        </div>
       </div>
-    </div>
+      <ul className="o-palette__list" id="pal-list" role="listbox" aria-label="Commands">
+        {items.map((it, i) => (
+          <li
+            key={it.kind + it.label}
+            id={`pal-opt-${i}`}
+            role="option"
+            aria-selected={i === sel}
+            className="o-palette__option"
+            onMouseEnter={() => setSel(i)}
+            onClick={() => choose(i)}
+          >
+            <span className="lg-pal-kind">{KIND[it.kind]}</span>
+            <span className="lg-pal-label">{it.label}</span>
+          </li>
+        ))}
+      </ul>
+      {items.length === 0 && <p className="lg-pal-empty">No view or action matches “{term.trim()}”.</p>}
+      <div className="o-palette__footer">
+        <span>↑ ↓ move · Enter runs · Esc closes</span>
+        <span className="o-palette__count" aria-live="polite">
+          {items.length === 1 ? "1 result" : `${items.length} results`}
+        </span>
+      </div>
+    </dialog>
   );
 }

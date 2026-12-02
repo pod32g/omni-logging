@@ -2,30 +2,34 @@ import { useCallback, useEffect, useState } from "react";
 import type { ServerConfig, ServerStatus } from "../types";
 import { apiGet, apiSend, getToken, setToken, Unauthorized } from "../api";
 import { fmtNum } from "../format";
+import { Notice } from "../components/omni";
 
-const KEYS_HELP: [string, string][] = [
-  ["⌘K", "Command palette"],
-  ["/", "Focus the search box"],
-  ["j / k", "Move down / up the results"],
-  ["enter", "Expand the selected event"],
-  ["g then o s t a", "Go to overview, search, tail, alerts"],
-  ["esc", "Close the palette or collapse a row"],
+const isApple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+const KEYS_HELP: [string, string, boolean][] = [
+  [isApple ? "⌘K" : "Ctrl K", "Command palette", false],
+  ["/", "Focus the search box", true],
+  ["j / k", "Move down / up the results", true],
+  ["enter", "Expand the selected event", true],
+  ["g then o s t a c", "Go to overview, search, tail, alerts, settings", true],
+  ["esc", "Close the palette, or leave a field", false],
 ];
 
 interface Props {
   active: boolean;
-  theme: string;
-  onTheme: (t: string) => void;
+  singleKeys: boolean;
+  onSingleKeys: (on: boolean) => void;
   onUnauthorized: () => void;
 }
 
-export function Settings({ active, theme, onTheme, onUnauthorized }: Props) {
+export function Settings({ active, singleKeys, onSingleKeys, onUnauthorized }: Props) {
   const [cfg, setCfg] = useState<ServerConfig>({});
   const [keys, setKeys] = useState<string[]>([]);
   const [newKey, setNewKey] = useState("");
   const [status, setStatus] = useState<ServerStatus | null>(null);
   const [msg, setMsg] = useState("");
   const [msgOk, setMsgOk] = useState(true);
+  const [tokenSaved, setTokenSaved] = useState(false);
   const [adminToken, setAdminToken] = useState(getToken());
 
   const load = useCallback(async () => {
@@ -63,17 +67,16 @@ export function Settings({ active, theme, onTheme, onUnauthorized }: Props) {
       setKeys(saved.ingest_keys ?? []);
       setMsg("Saved.");
       setMsgOk(true);
-      setTimeout(() => setMsg(""), 2500);
     } catch (e) {
       if (!(e instanceof Unauthorized)) { setMsg("Error: " + (e as Error).message); setMsgOk(false); }
     }
   }
 
   const num = (k: keyof ServerConfig, label: string, step?: string) => (
-    <div className="set-row">
-      <label htmlFor={`cfg-${k}`}>{label}</label>
+    <div className="o-field">
+      <label className="o-field__label" htmlFor={`cfg-${k}`}>{label}</label>
       <input
-        id={`cfg-${k}`} type="number" min={0} step={step}
+        id={`cfg-${k}`} className="o-input" type="number" min={0} step={step}
         value={(cfg[k] as number) ?? 0}
         onChange={(e) =>
           setCfg({ ...cfg, [k]: step ? parseFloat(e.target.value) || 0 : parseInt(e.target.value, 10) || 0 })
@@ -82,134 +85,158 @@ export function Settings({ active, theme, onTheme, onUnauthorized }: Props) {
     </div>
   );
 
-  return (
-    <section className="view" id="view-settings">
-      <div className="settings">
-        <div className="settings-col">
-          <div className="card">
-            <h3>Appearance</h3>
-            <div className="set-row">
-              <label>Theme</label>
-              <div className="seg" id="theme-seg">
-                {["light", "dark", "system"].map((t) => (
-                  <button key={t} className={theme === t ? "is-on" : ""} data-theme-set={t} onClick={() => onTheme(t)}>
-                    {t[0].toUpperCase() + t.slice(1)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
+  const addKey = () => {
+    if (newKey.trim() && !keys.includes(newKey.trim())) {
+      setKeys([...keys, newKey.trim()]);
+      setMsg("");
+    }
+    setNewKey("");
+  };
 
-          <div className="card">
-            <h3>Server configuration</h3>
-            <p className="hint">Changes apply live and persist across restarts.</p>
-            {num("retention_days", "Retention (days, 0 = keep forever)")}
-            {num("rate_limit_per_sec", "Rate limit (requests/sec per key, 0 = off)", "any")}
-            {num("rate_burst", "Rate burst")}
-            {num("daily_quota_events", "Daily event quota per key (0 = off)")}
-            {num("daily_quota_bytes", "Daily byte quota per key (0 = off)")}
-            <div className="set-row">
-              <label htmlFor="cfg-loglevel">Log level</label>
-              <select id="cfg-loglevel" value={cfg.log_level ?? "info"} onChange={(e) => setCfg({ ...cfg, log_level: e.target.value })}>
-                {["debug", "info", "warn", "error"].map((l) => <option key={l} value={l}>{l}</option>)}
-              </select>
-            </div>
-            <div className="set-row">
-              <label>Ingest keys</label>
-              <div className="keys" id="cfg-keys">
-                {keys.length === 0 && <span className="hint">No ingest keys — ingestion is open (dev mode).</span>}
-                {keys.map((k, i) => (
-                  <span key={k} className="key-chip">
-                    <code>{k}</code>
-                    <button className="key-x" title="Remove key" onClick={() => setKeys(keys.filter((_, j) => j !== i))}>×</button>
-                  </span>
-                ))}
+  return (
+    <section className="lg-view" id="view-settings" aria-labelledby="settings-title">
+      <h1 className="o-visually-hidden" id="settings-title" tabIndex={-1}>Settings</h1>
+      <div className="lg-scroll lg-columns">
+        <div className="lg-column">
+          <section className="lg-card" aria-labelledby="cfg-title">
+            <h2 className="lg-card__title" id="cfg-title">Server configuration</h2>
+            <p className="lg-hint">Changes apply live and persist across restarts.</p>
+            <form
+              className="lg-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                save();
+              }}
+              onChange={() => setMsg("")}
+            >
+              {num("retention_days", "Retention (days, 0 = keep forever)")}
+              {num("rate_limit_per_sec", "Rate limit (requests/sec per key, 0 = off)", "any")}
+              {num("rate_burst", "Rate burst")}
+              {num("daily_quota_events", "Daily event quota per key (0 = off)")}
+              {num("daily_quota_bytes", "Daily byte quota per key (0 = off)")}
+              <div className="o-field">
+                <label className="o-field__label" htmlFor="cfg-loglevel">Log level</label>
+                <select id="cfg-loglevel" className="o-input" value={cfg.log_level ?? "info"} onChange={(e) => setCfg({ ...cfg, log_level: e.target.value })}>
+                  {["debug", "info", "warn", "error"].map((l) => <option key={l} value={l}>{l}</option>)}
+                </select>
               </div>
-            </div>
-            <div className="set-row add-key">
-              <input
-                id="cfg-key-new" value={newKey} placeholder="add an ingest key"
-                onChange={(e) => setNewKey(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    if (newKey.trim() && !keys.includes(newKey.trim())) setKeys([...keys, newKey.trim()]);
-                    setNewKey("");
-                  }
-                }}
-              />
-              <button
-                className="chip" id="cfg-key-add"
-                onClick={() => {
-                  if (newKey.trim() && !keys.includes(newKey.trim())) setKeys([...keys, newKey.trim()]);
-                  setNewKey("");
-                }}
-              >
-                Add
-              </button>
-            </div>
-            <div className="set-actions">
-              <button className="btn-primary" id="cfg-save" onClick={save}>Save changes</button>
-              <span className={`cfg-msg ${msgOk ? "ok" : "err"}`} id="cfg-msg">{msg}</span>
-            </div>
-          </div>
+              <fieldset className="lg-fieldset">
+                <legend className="o-field__label">Ingest keys</legend>
+                <div className="lg-chips" id="cfg-keys">
+                  {keys.length === 0 && <span className="o-caption">No ingest keys — ingestion is open (dev mode).</span>}
+                  {keys.map((k, i) => (
+                    <span key={k} className="lg-keychip">
+                      <code>{k}</code>
+                      <button
+                        type="button"
+                        className="o-btn o-btn--quiet o-btn--icon lg-keychip__remove"
+                        onClick={() => { setKeys(keys.filter((_, j) => j !== i)); setMsg(""); }}
+                      >
+                        <span aria-hidden="true">×</span>
+                        <span className="o-visually-hidden">Remove key {k}</span>
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="lg-inline-form">
+                  <label className="o-visually-hidden" htmlFor="cfg-key-new">New ingest key</label>
+                  <input
+                    id="cfg-key-new" className="o-input" value={newKey} placeholder="add an ingest key"
+                    onChange={(e) => setNewKey(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addKey();
+                      }
+                    }}
+                  />
+                  <button type="button" className="o-btn o-btn--secondary" id="cfg-key-add" onClick={addKey}>Add</button>
+                </div>
+              </fieldset>
+              <div className="lg-actions">
+                <button type="submit" className="o-btn o-btn--primary" id="cfg-save">Save changes</button>
+              </div>
+              <div id="cfg-msg" role="status">
+                {msg && <Notice status={msgOk ? "ok" : "critical"}>{msg}</Notice>}
+              </div>
+            </form>
+          </section>
         </div>
 
-        <div className="settings-col">
-          <div className="card">
-            <h3>Connection</h3>
-            <p className="hint">
+        <div className="lg-column">
+          <section className="lg-card" aria-labelledby="conn-title">
+            <h2 className="lg-card__title" id="conn-title">Connection</h2>
+            <p className="lg-hint">
               The admin token is stored in your browser to authenticate this UI — it is not a server
               setting and cannot be changed here.
             </p>
-            <div className="set-row">
-              <label htmlFor="cfg-admintoken">Admin token</label>
-              <input id="cfg-admintoken" type="password" value={adminToken} placeholder="admin token"
-                     onChange={(e) => setAdminToken(e.target.value)} />
-            </div>
-            <div className="set-actions">
-              <button className="chip" id="cfg-token-save" onClick={() => { setToken(adminToken.trim()); load(); }}>
-                Save token
-              </button>
-            </div>
-          </div>
+            <form
+              className="lg-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setToken(adminToken.trim());
+                setTokenSaved(true);
+                load();
+              }}
+            >
+              <div className="o-field">
+                <label className="o-field__label" htmlFor="cfg-admintoken">Admin token</label>
+                <input id="cfg-admintoken" className="o-input" type="password" value={adminToken} placeholder="admin token" autoComplete="off"
+                       onChange={(e) => { setAdminToken(e.target.value); setTokenSaved(false); }} />
+              </div>
+              <div className="lg-actions">
+                <button type="submit" className="o-btn o-btn--secondary" id="cfg-token-save">Save token</button>
+              </div>
+              <div role="status">{tokenSaved && <Notice status="ok">Token saved in this browser.</Notice>}</div>
+            </form>
+          </section>
 
-          <div className="card">
-            <h3>Keyboard</h3>
-            <div className="keys-help">
-              {KEYS_HELP.map(([k, d]) => (
-                <div key={k} style={{ display: "contents" }}>
-                  <span className="kbd">{k}</span>
-                  <span>{d}</span>
+          <section className="lg-card" aria-labelledby="keys-title">
+            <h2 className="lg-card__title" id="keys-title">Keyboard</h2>
+            <label className="lg-check">
+              <input type="checkbox" id="cfg-single-keys" checked={singleKeys} onChange={(e) => onSingleKeys(e.target.checked)} aria-describedby="cfg-single-keys-help" />
+              Single-key shortcuts
+            </label>
+            <p className="o-field__help lg-hint" id="cfg-single-keys-help">
+              Turn these off if you use speech input, so dictated words can't trigger them. {isApple ? "⌘K" : "Ctrl K"} always works.
+            </p>
+            <dl className="lg-keys">
+              {KEYS_HELP.map(([k, d, single]) => (
+                <div key={k} className={`lg-keys__row${single && !singleKeys ? " is-off" : ""}`}>
+                  <dt><span className="o-kbd">{k}</span></dt>
+                  <dd>{d}{single && !singleKeys ? " (off)" : ""}</dd>
                 </div>
               ))}
-            </div>
-          </div>
+            </dl>
+          </section>
 
-          <div className="card">
-            <h3>Server status</h3>
-            <div className="status-grid" id="cfg-status">
-              {!status && <span className="hint">Loading…</span>}
-              {status && (
-                <>
-                  <div className="st-k">Version</div><div className="st-v">{status.version ?? "—"}</div>
-                  <div className="st-k">Subscribers</div><div className="st-v">{status.subscribers ?? 0}</div>
-                  {status.ingest &&
-                    Object.entries(status.ingest).map(([k, v]) => (
-                      <div key={k} style={{ display: "contents" }}>
-                        <div className="st-k">{k[0].toUpperCase() + k.slice(1)}</div>
-                        <div className="st-v">{fmtNum(v)}</div>
-                      </div>
-                    ))}
-                </>
-              )}
-            </div>
-            <div className="set-links">
+          <section className="lg-card" aria-labelledby="status-title">
+            <h2 className="lg-card__title" id="status-title">Server status</h2>
+            {!status ? (
+              <p className="o-caption" id="cfg-status">Loading…</p>
+            ) : (
+              <div className="o-table-wrap lg-kv" id="cfg-status">
+                <table className="o-table">
+                  <tbody>
+                    <tr><th scope="row">Version</th><td className="o-table__num">{status.version ?? "—"}</td></tr>
+                    <tr><th scope="row">Subscribers</th><td className="o-table__num">{status.subscribers ?? 0}</td></tr>
+                    {status.ingest &&
+                      Object.entries(status.ingest).map(([k, v]) => (
+                        <tr key={k}>
+                          <th scope="row">{k[0].toUpperCase() + k.slice(1)}</th>
+                          <td className="o-table__num">{fmtNum(v)}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="lg-links">
               <a href="/docs" target="_blank" rel="noopener">API docs</a> ·{" "}
               <a href="/metrics" target="_blank" rel="noopener">Metrics</a> ·{" "}
               <a href="/openapi.json" target="_blank" rel="noopener">OpenAPI</a>
-            </div>
-          </div>
+            </p>
+          </section>
         </div>
       </div>
     </section>

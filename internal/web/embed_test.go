@@ -6,7 +6,6 @@ import (
 	"io"
 	"io/fs"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -90,81 +89,68 @@ func TestNoThirdPartyAssetsAtRuntime(t *testing.T) {
 	}
 }
 
-// TestThemeAppliedBeforeFirstPaint: the theme is read from localStorage before
-// first paint, so the page never flashes the wrong one — React mounts far too
-// late to do it.
+// TestOmniUIShell pins how the page takes Omni UI (omni-ui docs/ADOPTING.md):
+// the cobalt tint and the operator profile on <html>, the bundle linked from
+// <head> before the app's own stylesheet, and nothing inline.
 //
-// The bootstrap must be an EXTERNAL script. The server sends
-// script-src 'self' with no 'unsafe-inline', so an inline one is silently
-// blocked: the attribute never lands, every :root[data-theme=…] selector stops
-// matching, and the theme icons all disappear. That is exactly the bug this
-// rewrite shipped for one build.
-func TestThemeAppliedBeforeFirstPaint(t *testing.T) {
+// The operator profile is always dark (omni-ui ADR 0001 D6), so there is no
+// theme choice: no data-theme and no pre-paint theme bootstrap. The server
+// sends script-src 'self' and style-src 'self' with no 'unsafe-inline', so an
+// inline script or style would be silently blocked.
+func TestOmniUIShell(t *testing.T) {
 	html := readAsset(t, "index.html")
-
-	if !strings.Contains(html, `src="./theme-init.js"`) {
-		t.Error("index.html does not load the theme bootstrap")
+	if !strings.Contains(html, `<html lang="en" data-tint="cobalt" data-profile="operator">`) {
+		t.Error(`index.html must open with <html lang="en" data-tint="cobalt" data-profile="operator">`)
+	}
+	if strings.Contains(html, "data-theme") || strings.Contains(html, "theme-init.js") {
+		t.Error("the operator profile is always dark; index.html must not set or bootstrap a theme")
 	}
 	head := html
 	if i := strings.Index(html, "</head>"); i >= 0 {
 		head = html[:i]
 	}
-	if !strings.Contains(head, "theme-init.js") {
-		t.Error("the theme bootstrap must be in <head>, before the body renders")
+	css := `href="./omni-ui.css?v=` + omniUIVersion + `"`
+	js := `<script src="./omni-ui.js?v=` + omniUIVersion + `"></script>`
+	if !strings.Contains(head, css) || !strings.Contains(head, js) {
+		t.Errorf("<head> must link %s and %s (the version query must match the bundle)", css, js)
 	}
-	// No inline <script> anywhere: CSP would block it.
+	app := regexp.MustCompile(`href="\./assets/index-[A-Za-z0-9_-]+\.css"`).FindStringIndex(head)
+	if app == nil || strings.Index(head, css) > app[0] {
+		t.Error("omni-ui.css must be linked before the app stylesheet, so the app's classes override it")
+	}
 	for _, m := range regexp.MustCompile(`(?s)<script(?:\s[^>]*)?>(.*?)</script>`).FindAllStringSubmatch(html, -1) {
 		if strings.TrimSpace(m[1]) != "" {
 			t.Errorf("index.html contains an inline script, which the CSP blocks: %.60s", strings.TrimSpace(m[1]))
 		}
 	}
-	init := readAsset(t, "theme-init.js")
-	if !strings.Contains(init, `localStorage.getItem("omnilog_theme")`) {
-		t.Error("theme-init.js does not read the saved theme")
-	}
-	_, css := bundle(t)
-	// The minifier strips quotes from attribute selectors, so match either form.
-	if !regexp.MustCompile(`\[data-theme=["']?dark["']?\]`).MatchString(css) {
-		t.Error("the stylesheet has no dark-theme block")
-	}
-	if !strings.Contains(css, "prefers-color-scheme") {
-		t.Error("the stylesheet is missing prefers-color-scheme")
+	if strings.Contains(html, "<style") || regexp.MustCompile(`\sstyle=`).MatchString(html) {
+		t.Error("index.html contains inline style, which the CSP blocks")
 	}
 }
 
-// TestDarkThemeIsNeutral pins the palette decision: the dark ground is a real
-// black rather than a blue-tinted near-black, and the chrome carries no hue at
-// all. Colour is reserved for severity, so a coloured pixel means something.
-func TestDarkThemeIsNeutral(t *testing.T) {
+// TestProductCSSUsesOmniTokensOnly: the app's own stylesheet holds only layout
+// Omni UI lacks, written with --omni-* semantic tokens. It defines no colours,
+// no custom properties and no fonts of its own (omni-ui ADR 0003: system
+// fonts; Inter and JetBrains Mono were named but never shipped).
+func TestProductCSSUsesOmniTokensOnly(t *testing.T) {
 	_, css := bundle(t)
-
-	for _, gone := range []string{"#0E1117", "#161B24", "#2348E0", "#6B8AFF"} {
-		if strings.Contains(strings.ToUpper(css), strings.ToUpper(gone)) {
-			t.Errorf("the stylesheet still contains the blue-tinted token %q", gone)
+	if n := strings.Count(css, "var(--omni-"); n < 100 {
+		t.Fatalf("only %d --omni- token references found; the scan is not seeing the stylesheet", n)
+	}
+	for _, m := range regexp.MustCompile(`var\((--[a-z0-9-]+)`).FindAllStringSubmatch(css, -1) {
+		if !strings.HasPrefix(m[1], "--omni-") {
+			t.Errorf("the stylesheet reads %s; use an --omni-* token", m[1])
 		}
 	}
-
-	// Only the severity variables may have hue. Minified CSS is one long line,
-	// so scan declaration by declaration rather than by line.
-	decl := regexp.MustCompile(`(--[a-z0-9-]+)\s*:\s*(#[0-9A-Fa-f]{6})`)
-	allowed := regexp.MustCompile(`^--(error|warn|fatal|info|debug|ok|banner)`)
-	matches := decl.FindAllStringSubmatch(css, -1)
-	// Without this the test would pass simply by finding nothing to inspect —
-	// which is exactly what happens if the minifier changes how it emits custom
-	// properties.
-	if len(matches) < 20 {
-		t.Fatalf("only %d colour declarations found; the scan is not seeing the palette", len(matches))
+	if m := regexp.MustCompile(`[{;]\s*--[a-z0-9-]+\s*:`).FindString(css); m != "" {
+		t.Errorf("the stylesheet defines a custom property (%s); tokens come from Omni UI only", m)
 	}
-	for _, m := range matches {
-		name, hex := m[1], m[2]
-		if allowed.MatchString(name) {
-			continue
-		}
-		r, _ := strconv.ParseInt(hex[1:3], 16, 0)
-		g, _ := strconv.ParseInt(hex[3:5], 16, 0)
-		b, _ := strconv.ParseInt(hex[5:7], 16, 0)
-		if r != g || g != b {
-			t.Errorf("non-neutral chrome colour %s: %s — chrome must be greyscale", name, hex)
+	if m := regexp.MustCompile(`:\s*[^;{}]*(#[0-9A-Fa-f]{3,8}\b|rgba?\(|hsla?\(|oklch\()`).FindString(css); m != "" {
+		t.Errorf("the stylesheet has a colour of its own: %q", m)
+	}
+	for _, bad := range []string{"Inter", "JetBrains", "@font-face", "font-family:system-ui", "font-family:ui-monospace"} {
+		if strings.Contains(css, bad) {
+			t.Errorf("the stylesheet names a font (%q); use --omni-font-family-*", bad)
 		}
 	}
 }

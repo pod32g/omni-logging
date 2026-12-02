@@ -2,7 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import type { LogEvent } from "../types";
 import { getToken } from "../api";
 import { fmtNum } from "../format";
+import type { Status as Tone } from "../status";
 import { EventList } from "../components/EventList";
+import { StatusTag } from "../components/omni";
+
+/** How the stream state reads (status-tag.md: "Live" is ◆ info everywhere; no pulse). */
+const STREAM: Record<"live" | "paused" | "reconnecting", { status: Tone; word: string; title: string }> = {
+  live: { status: "info", word: "LIVE", title: "Connected" },
+  paused: { status: "neutral", word: "PAUSED", title: "Paused — the stream is closed" },
+  reconnecting: { status: "warning", word: "RECONNECTING", title: "The connection dropped; retrying" },
+};
 
 const MAX_ROWS = 500;
 
@@ -103,13 +112,18 @@ export function LiveTail({ active, onFilter }: Props) {
     if (autoScroll && listRef.current) listRef.current.scrollTop = 0;
   }, [events, autoScroll]);
 
+  const shown = STREAM[status === "connecting" ? "reconnecting" : status];
+
   return (
-    <section className="view" id="view-tail">
-      <div className="querybar">
-        <div className="field">
-          <svg className="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
+    <section className="lg-view" id="view-tail" aria-labelledby="tail-title">
+      <h1 className="o-visually-hidden" id="tail-title" tabIndex={-1}>Live tail</h1>
+      <div className="lg-toolbar">
+        <div className="lg-search">
+          <label className="o-visually-hidden" htmlFor="tail-q">Filter the stream</label>
+          <svg className="lg-search__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
           <input
             id="tail-q"
+            className="o-input lg-search__input"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             onKeyDown={(e) => {
@@ -122,52 +136,44 @@ export function LiveTail({ active, onFilter }: Props) {
             autoComplete="off"
             spellCheck={false}
             placeholder="service=checkout-api level!=debug"
+            aria-describedby="tail-q-hint"
           />
-          <span className="kbd">enter</span>
+          <span className="o-kbd lg-search__kbd" aria-hidden="true">enter</span>
+          <span className="o-visually-hidden" id="tail-q-hint">Press Enter to apply the filter.</span>
         </div>
-        <button className="chip" id="tail-pause" onClick={() => setPaused((p) => !p)}>
-          <i className="pause" />
-          <span>{paused ? "Resume" : "Pause"}</span>
+        <button type="button" className="o-btn o-btn--secondary" id="tail-pause" aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
+          {paused ? "Resume" : "Pause"}
         </button>
-        <button
-          className={`live${status === "paused" ? " paused" : ""}${status === "reconnecting" || status === "connecting" ? " reconnecting" : ""}`}
-          id="tail-toggle"
-          title={
-            status === "live"
-              ? "Connected"
-              : status === "paused"
-                ? "Paused — the stream is closed"
-                : "The connection dropped; retrying"
-          }
-        >
-          <i className="dot dot-live" />
-          <span>
-            {status === "paused" ? "PAUSED" : status === "live" ? "LIVE" : "RECONNECTING"}
-          </span>
-        </button>
+        {/* The stream state is announced from this region; the tag itself never is. */}
+        <span className="lg-stream" id="tail-toggle" role="status" title={shown.title}>
+          <StatusTag status={shown.status} word={shown.word} />
+        </span>
       </div>
 
-      <div className="stream-stats">
-        <div className="stat"><strong id="eps">{fmtNum(eps)}</strong><span>events/sec</span></div>
-        <div className="divider" />
-        <div className="stat"><strong id="streamed">{fmtNum(streamed)}</strong><span>streamed this session</span></div>
-        <div className="spacer" />
-        <label className="toggle">
-          <span>Auto-scroll</span>
+      <div className="lg-strip">
+        <p className="lg-strip__stat"><strong id="eps">{fmtNum(eps)}</strong> <span className="o-caption">events/sec</span></p>
+        <span className="lg-strip__divider" aria-hidden="true" />
+        <p className="lg-strip__stat"><strong id="streamed">{fmtNum(streamed)}</strong> <span className="o-caption">streamed this session</span></p>
+        <span className="lg-spacer" />
+        <label className="lg-check">
           <input type="checkbox" id="autoscroll" checked={autoScroll} onChange={(e) => setAutoScroll(e.target.checked)} />
-          <i className="switch" />
+          Auto-scroll
         </label>
       </div>
 
-      <div className="col-header">
-        <span>Time</span><span>Level</span><span>Service</span><span>Message</span><span />
-      </div>
-      <EventList events={events} onFilter={onFilter} listRef={listRef} />
-      {events.length === 0 && (
-        <div className="empty" id="tail-empty">
-          No matching events yet — recent history appears here, then new events stream in live.
-        </div>
-      )}
+      <EventList
+        events={events}
+        label="Live events"
+        onFilter={onFilter}
+        listRef={listRef}
+        empty={
+          <div className="o-state o-state--empty" id="tail-empty">
+            <span className="o-state__glyph" aria-hidden="true">○</span>
+            <p className="o-state__title">No matching events yet</p>
+            <p className="o-state__body">Recent history appears here, then new events stream in live.</p>
+          </div>
+        }
+      />
     </section>
   );
 }

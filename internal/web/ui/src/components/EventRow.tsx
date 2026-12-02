@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { LogEvent } from "../types";
 import { fmtTime } from "../format";
+import { levelStatus } from "../status";
+import { StatusTag } from "./omni";
 
 interface Props {
   event: LogEvent;
@@ -8,51 +10,75 @@ interface Props {
   onFilter: (term: string) => void;
 }
 
+/**
+ * One event as a table row plus its details row (data-table.md, `expandable`).
+ * The disclosure button is the keyboard and screen-reader way in; a click
+ * anywhere on the line still toggles it, as it always has.
+ */
 export function EventRow({ event, isCursor, onFilter }: Props) {
   const [open, setOpen] = useState(false);
+  const detailsId = useId();
   const lvl = (event.level ?? "info").toLowerCase();
   const message = event.message || event.raw || "";
   const meta: Record<string, unknown> = { source: event.source, ...(event.attributes ?? {}) };
+  const time = fmtTime(event.timestamp);
 
   return (
-    <div
-      className={`row lvl-${lvl}${open ? " open" : ""}${isCursor ? " is-cursor" : ""}`}
-      data-testid="event-row"
-    >
-      <div className="row-line" onClick={() => setOpen((o) => !o)}>
-        <span className="row-ts">{fmtTime(event.timestamp)}</span>
-        <span className="row-level">{lvl}</span>
-        <span className="row-svc" title={event.service}>{event.service || "—"}</span>
-        <span className="row-msg" title={message}>{message}</span>
-        <svg className="chev" viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6" /></svg>
-      </div>
-      {open && (
-        <div className="row-detail">
-          <div className="attr-chips">
-            {Object.entries(meta)
-              .filter(([, v]) => v != null && v !== "")
-              .map(([k, v]) => (
-                <span
-                  key={k}
-                  className="attr-chip"
-                  title="Filter by this"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    // Clicking narrows the search, which is the reason to have
-                    // expanded the row in the first place.
-                    onFilter(`${k === "source" ? "source" : "attr." + k}=${String(v)}`);
-                  }}
-                >
-                  <b>{k}=</b>
-                  {String(v)}
-                </span>
-              ))}
-          </div>
-          <div className="json-block">
-            <pre>{JSON.stringify(event, null, 2)}</pre>
-          </div>
-        </div>
-      )}
-    </div>
+    <>
+      <tr
+        className={`lg-row${open ? " is-open" : ""}`}
+        data-testid="event-row"
+        aria-selected={isCursor || undefined}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest("button")) return;
+          setOpen((o) => !o);
+        }}
+      >
+        <td className="o-table__secondary lg-ts">{time}</td>
+        <td><StatusTag dot status={levelStatus(lvl)} word={lvl} /></td>
+        <td className="o-table__secondary lg-ellipsis" title={event.service}>{event.service || "—"}</td>
+        <td className="lg-msg" title={message}>{message}</td>
+        <td className="lg-disclosure-cell">
+          <button
+            type="button"
+            className="o-btn o-btn--quiet o-btn--icon lg-disclosure"
+            aria-expanded={open}
+            aria-controls={detailsId}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            <span className="o-visually-hidden">Details of the {lvl} event at {time}</span>
+          </button>
+        </td>
+      </tr>
+      <tr className="lg-detail" id={detailsId} hidden={!open}>
+        {open && (
+          <td colSpan={5}>
+            <div className="lg-attrs">
+              {Object.entries(meta)
+                .filter(([, v]) => v != null && v !== "")
+                .map(([k, v]) => (
+                  <button
+                    type="button"
+                    key={k}
+                    className="o-btn o-btn--secondary lg-attr"
+                    title="Filter by this"
+                    onClick={() =>
+                      // Clicking narrows the search, which is the reason to have
+                      // expanded the row in the first place.
+                      onFilter(`${k === "source" ? "source" : "attr." + k}=${String(v)}`)
+                    }
+                  >
+                    <span className="o-visually-hidden">Filter by </span>
+                    <span className="lg-attr__key">{k}=</span>
+                    {String(v)}
+                  </button>
+                ))}
+            </div>
+            <pre className="lg-code">{JSON.stringify(event, null, 2)}</pre>
+          </td>
+        )}
+      </tr>
+    </>
   );
 }

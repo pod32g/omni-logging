@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import type { AlertRule, LogEvent, SearchResult, StatsResult } from "../types";
 import { apiGet, bucketFor, Unauthorized } from "../api";
 import { fmtClock, fmtNum, fmtTime } from "../format";
+import { levelStatus, ruleStatus, worst, type Status } from "../status";
 import { Histogram } from "../components/Histogram";
+import { Notice, StatusTag } from "../components/omni";
+import { RANGES, rangePeriod } from "../ranges";
 
 interface Props {
   active: boolean;
-  theme: string;
   onUnauthorized: () => void;
   onSearch: (query: string, range: string) => void;
 }
@@ -15,11 +17,16 @@ function levelCount(stats: StatsResult | null, lvl: string): number {
   return stats?.facets?.level?.find((f) => f.value === lvl)?.count ?? 0;
 }
 
-export function Overview({ active, theme, onUnauthorized, onSearch }: Props) {
+export function Overview({ active, onUnauthorized, onSearch }: Props) {
   const [range, setRange] = useState("1h");
   const [stats, setStats] = useState<StatsResult | null>(null);
   const [rules, setRules] = useState<AlertRule[]>([]);
   const [errors, setErrors] = useState<LogEvent[]>([]);
+  const [failed, setFailed] = useState("");
+  // Until the first load succeeds the numbers are unknown, not zero
+  // (states.md: never show 0 or "all clear" when the request failed).
+  const [loaded, setLoaded] = useState(false);
+  const n = (v: number | undefined) => (loaded ? fmtNum(v) : "—");
 
   const load = useCallback(async () => {
     try {
@@ -31,11 +38,13 @@ export function Overview({ active, theme, onUnauthorized, onSearch }: Props) {
         ).catch<SearchResult>(() => ({ events: [], count: 0, total: 0 })),
       ]);
       setStats(s);
+      setLoaded(true);
       setRules(a.rules ?? []);
       setErrors(e.events ?? []);
+      setFailed("");
     } catch (err) {
       if (err instanceof Unauthorized) onUnauthorized();
-      else console.error(err);
+      else setFailed((err as Error).message);
     }
   }, [range, onUnauthorized]);
 
@@ -45,133 +54,158 @@ export function Overview({ active, theme, onUnauthorized, onSearch }: Props) {
 
   const errCount = levelCount(stats, "error") + levelCount(stats, "fatal");
   const warnCount = levelCount(stats, "warn");
-  const firing = rules.filter((r) => r.state === "firing").length;
+  const firingRules = rules.filter((r) => r.state === "firing");
+  const firingStatus = worst(firingRules.map((r) => ruleStatus(r.state, r.severity)));
   const services = stats?.facets?.service ?? [];
   const maxSvc = Math.max(1, ...services.map((s) => s.count));
   const hist = stats?.histogram ?? [];
 
-  const tile = (
-    k: string,
-    v: string,
-    sub: string,
-    sev?: "error" | "warn",
-    onClick?: () => void,
-  ) => (
-    <div
-      key={k}
-      className={`tile${sev ? " sev-" + sev : ""}${onClick ? " clickable" : ""}`}
-      onClick={onClick}
-    >
-      <div className="tile-k">{k}</div>
-      <div className="tile-v">{v}</div>
-      {sub && <div className="tile-sub">{sub}</div>}
+  // Stat tiles (stat-tile.md): the value is never coloured; a status, when
+  // there is one, is a glyph-and-word tag in the meta line. A tile that
+  // searches carries a button on its label, stretched over the tile.
+  const tile = (k: string, v: string, meta: React.ReactNode, onClick?: () => void) => (
+    <div key={k} className={`o-stat${onClick ? " lg-stat-link" : ""}`}>
+      <dt className="o-stat__label">
+        {onClick ? <button type="button" className="lg-stretch" onClick={onClick}>{k}</button> : k}
+      </dt>
+      <dd className="o-stat__value">{v}</dd>
+      {meta && <dd className="o-stat__meta">{meta}</dd>}
     </div>
   );
+  const tag = (status: Status, word: string) => <StatusTag dot status={status} word={word} />;
 
   return (
-    <section className="view" id="view-dash">
-      <div className="querybar">
-        <div className="fb-label">Overview</div>
-        <div className="fb-spacer" />
-        <div className="select">
-          <svg className="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-          <select id="dash-range" value={range} onChange={(e) => setRange(e.target.value)}>
-            <option value="15m">Last 15 minutes</option>
-            <option value="1h">Last 1 hour</option>
-            <option value="6h">Last 6 hours</option>
-            <option value="24h">Last 24 hours</option>
-            <option value="168h">Last 7 days</option>
-          </select>
-        </div>
-        <button className="chip" id="dash-refresh" onClick={load}>Refresh</button>
+    <section className="lg-view" id="view-dash" aria-labelledby="dash-title">
+      <div className="lg-toolbar">
+        <h1 className="lg-view-title" id="dash-title" tabIndex={-1}>Overview</h1>
+        <span className="lg-spacer" />
+        <label className="o-visually-hidden" htmlFor="dash-range">Time range</label>
+        <select id="dash-range" className="o-input lg-select" value={range} onChange={(e) => setRange(e.target.value)}>
+          {RANGES.filter((r) => r.value).map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+        </select>
+        <button type="button" className="o-btn o-btn--secondary" id="dash-refresh" onClick={load}>Refresh</button>
       </div>
 
-      <div className="dash" id="dash">
-        <div className="tiles" id="dash-tiles">
-          {tile("Events", fmtNum(stats?.total), "in this range", undefined, () => onSearch("", range))}
-          {tile("Errors", fmtNum(errCount), errCount ? "needs a look" : "all clear", errCount ? "error" : undefined, () =>
+      <div className="lg-scroll lg-dash" id="dash">
+        {failed && (
+          <Notice status="critical" title="Couldn't load the overview." role="alert"
+                  action={<button type="button" className="o-btn o-btn--secondary" onClick={load}>Try again</button>}>
+            {failed}
+          </Notice>
+        )}
+
+        <dl className="o-stats lg-stats" id="dash-tiles">
+          {tile("Events", n(stats?.total), "in this range", () => onSearch("", range))}
+          {tile("Errors", n(errCount), !loaded ? "" : errCount ? tag("critical", "needs a look") : tag("ok", "all clear"), () =>
             onSearch("level=(error,fatal)", range),
           )}
-          {tile("Warnings", fmtNum(warnCount), "", warnCount ? "warn" : undefined, () => onSearch("level=warn", range))}
-          {tile("Services", fmtNum(services.length), "reporting")}
-          {tile("Alerts firing", fmtNum(firing), `${rules.length} rules`, firing ? "error" : undefined)}
-        </div>
+          {tile("Warnings", n(warnCount), loaded && warnCount ? tag("warning", "warn") : "", () => onSearch("level=warn", range))}
+          {tile("Services", n(services.length), "reporting")}
+          {tile(
+            "Alerts firing",
+            n(firingRules.length),
+            loaded && (
+              <>
+                {firingStatus && tag(firingStatus, "firing")}
+                {firingStatus ? " · " : ""}
+                {rules.length} rules
+              </>
+            ),
+          )}
+        </dl>
 
-        <div className="card">
-          <div className="card-head">
-            <h3>Events over time</h3>
-            <span className="card-link">
+        <section className="lg-card" aria-labelledby="dash-hist-title">
+          <div className="lg-card__head">
+            <h2 className="lg-card__title" id="dash-hist-title">Events over time</h2>
+            <span className="o-caption">
               {hist.length ? `${fmtClock(hist[0].start)} – ${fmtClock(hist[hist.length - 1].start)}` : ""}
             </span>
           </div>
           <Histogram
-            className="chart chart-lg"
+            size="lg"
+            loaded={loaded}
             buckets={hist}
-            theme={theme}
-            onSelect={(from, to) =>
-              onSearch(`from=${from.toISOString()} to=${to.toISOString()}`, range)
-            }
+            period={rangePeriod(range)}
+            hint="Drag to search a time range"
+            onSelect={(from, to) => onSearch(`from=${from.toISOString()} to=${to.toISOString()}`, range)}
           />
-        </div>
+        </section>
 
-        <div className="dash-grid">
-          <div className="card">
-            <div className="card-head">
-              <h3>Busiest services</h3>
-              <span className="card-link">click to search</span>
+        <div className="lg-dash-grid">
+          <section className="lg-card" aria-labelledby="dash-svc-title">
+            <div className="lg-card__head">
+              <h2 className="lg-card__title" id="dash-svc-title">Busiest services</h2>
+              <span className="o-caption">Choose one to search it</span>
             </div>
-            <div className="barlist" id="dash-services">
-              {services.length === 0 && <span className="hint">No events in this range.</span>}
+            <ul className="lg-barlist" id="dash-services">
+              {loaded && services.length === 0 && <li className="o-caption">No events in this range.</li>}
               {services.slice(0, 8).map((f) => (
-                <div key={f.value} className="bl-row" onClick={() => onSearch(`service=${f.value}`, range)}>
-                  <div className="bl-top">
-                    <span className="bl-name">{f.value || "—"}</span>
-                    <span className="bl-count">{fmtNum(f.count)}</span>
-                  </div>
-                  <div className="bl-bar"><i style={{ width: `${Math.round((f.count / maxSvc) * 100)}%` }} /></div>
-                </div>
+                <li key={f.value}>
+                  <button type="button" className="lg-barlist__row" onClick={() => onSearch(`service=${f.value}`, range)}>
+                    <span className="lg-barlist__top">
+                      <span className="lg-barlist__name">{f.value || "—"}</span>
+                      <span className="lg-barlist__count">{fmtNum(f.count)}</span>
+                    </span>
+                    <span className="lg-barlist__track" aria-hidden="true">
+                      <span className="lg-barlist__bar" style={{ width: `${Math.round((f.count / maxSvc) * 100)}%` }} />
+                    </span>
+                  </button>
+                </li>
               ))}
-            </div>
-          </div>
+            </ul>
+          </section>
 
-          <div className="card">
-            <div className="card-head"><h3>Alert rules</h3></div>
-            <div className="rules" id="dash-alerts">
-              {rules.length === 0 && <span className="hint">No alert rules yet.</span>}
-              {rules.slice(0, 8).map((r) => (
-                <div key={r.id} className="rule">
-                  <span className={`rule-state ${r.state ?? "unknown"}`} title={`state: ${r.state ?? "unknown"}`} />
-                  <div className="rule-main">
-                    <div className="rule-name">{r.name}</div>
-                    <div className="rule-query">{r.query}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <section className="lg-card" aria-labelledby="dash-rules-title">
+            <div className="lg-card__head"><h2 className="lg-card__title" id="dash-rules-title">Alert rules</h2></div>
+            {rules.length === 0 ? (
+              <p className="o-caption" id="dash-alerts">{loaded ? "No alert rules yet." : ""}</p>
+            ) : (
+              <ul className="lg-list" id="dash-alerts">
+                {rules.slice(0, 8).map((r) => (
+                  <li key={r.id} className="lg-list__item">
+                    <span className="lg-list__lead">
+                      <StatusTag dot status={ruleStatus(r.state, r.severity)} word={r.state ?? "unknown"} />
+                    </span>
+                    <span className="lg-list__main">
+                      <span className="lg-list__name">{r.name}</span>
+                      <span className="lg-list__code">{r.query}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
 
-        <div className="card">
-          <div className="card-head">
-            <h3>Recent errors</h3>
-            <span className="card-link">click to open in search</span>
+        <section className="lg-card" aria-labelledby="dash-err-title">
+          <div className="lg-card__head">
+            <h2 className="lg-card__title" id="dash-err-title">Recent errors</h2>
+            <span className="o-caption">Choose one to search its service</span>
           </div>
-          <div className="mini-rows" id="dash-errors">
-            {errors.length === 0 && <span className="hint">No errors in this range.</span>}
-            {errors.map((e) => (
-              <div
-                key={e.id}
-                className={`mini-row lvl-${(e.level ?? "info").toLowerCase()}`}
-                onClick={() => onSearch(`level=(error,fatal) service=${e.service ?? ""}`, range)}
-              >
-                <span className="mini-ts">{fmtTime(e.timestamp).slice(0, 8)}</span>
-                <span className="mini-msg" title={e.message}>
-                  {e.service || "—"} · {e.message || e.raw || ""}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+          {errors.length === 0 ? (
+            <p className="o-caption" id="dash-errors">{loaded ? "No errors in this range." : ""}</p>
+          ) : (
+            <ul className="lg-list" id="dash-errors">
+              {errors.map((e) => {
+                const lvl = (e.level ?? "info").toLowerCase();
+                return (
+                  <li key={e.id} className="lg-list__item">
+                    <span className="lg-list__ts">{fmtTime(e.timestamp).slice(0, 8)}</span>
+                    <span className="lg-list__lead"><StatusTag dot status={levelStatus(lvl)} word={lvl} /></span>
+                    <button
+                      type="button"
+                      className="lg-list__link"
+                      title={e.message}
+                      onClick={() => onSearch(`level=(error,fatal) service=${e.service ?? ""}`, range)}
+                    >
+                      {e.service || "—"} · {e.message || e.raw || ""}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       </div>
     </section>
   );

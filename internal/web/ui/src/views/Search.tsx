@@ -6,6 +6,8 @@ import { fmtCell, fmtNum } from "../format";
 import { Histogram } from "../components/Histogram";
 import { EventList } from "../components/EventList";
 import { FilterBar } from "../components/FilterBar";
+import { Notice } from "../components/omni";
+import { RANGES, rangePeriod } from "../ranges";
 
 const PAGE = 200;
 
@@ -15,12 +17,13 @@ export interface SearchHandle {
 
 interface Props {
   active: boolean;
-  theme: string;
+  /** Single-key shortcuts (j/k/Enter here) are on; see prefs.ts. */
+  singleKeys: boolean;
   onUnauthorized: () => void;
   handleRef: React.MutableRefObject<SearchHandle | null>;
 }
 
-export function Search({ active, theme, onUnauthorized, handleRef }: Props) {
+export function Search({ active, singleKeys, onUnauthorized, handleRef }: Props) {
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
   const [range, setRange] = useState("1h");
@@ -36,6 +39,7 @@ export function Search({ active, theme, onUnauthorized, handleRef }: Props) {
   const [hover, setHover] = useState("");
   const [cursorIdx, setCursorIdx] = useState(-1);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState("");
 
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -71,10 +75,11 @@ export function Search({ active, theme, onUnauthorized, handleRef }: Props) {
         }
         setCursorIdx(-1);
         setLoaded(true);
+        setFailed("");
       } catch (e) {
         if (e instanceof Unauthorized) onUnauthorized();
         else if (hasPipeline(q)) setAggError((e as Error).message);
-        else console.error(e);
+        else setFailed((e as Error).message);
       }
     },
     [onUnauthorized],
@@ -102,29 +107,31 @@ export function Search({ active, theme, onUnauthorized, handleRef }: Props) {
     handleRef.current = { setQuery: (q, r) => apply(q, r ?? range) };
   }, [apply, handleRef, range]);
 
-  // j/k/Enter over the result list while this view has focus.
+  // j/k/Enter over the result list while this view is shown. j and k move the
+  // cursor and focus that row's disclosure button, so the position is where
+  // keyboard and screen-reader focus is; Enter on it opens the row natively.
   useEffect(() => {
-    if (!active) return;
+    if (!active || !singleKeys) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
+      const rows = () => listRef.current?.querySelectorAll<HTMLElement>("tr[data-testid=event-row]");
       if (e.key === "j" || e.key === "k") {
         e.preventDefault();
         setCursorIdx((i) => {
           const next = Math.max(0, Math.min(events.length - 1, i + (e.key === "j" ? 1 : -1)));
-          const rows = listRef.current?.querySelectorAll<HTMLElement>(".row");
-          rows?.[next]?.scrollIntoView({ block: "nearest" });
+          rows()?.[next]?.querySelector<HTMLButtonElement>("button.lg-disclosure")?.focus();
           return next;
         });
-      } else if (e.key === "Enter" && cursorIdx >= 0) {
+      } else if (e.key === "Enter" && cursorIdx >= 0 && t?.tagName !== "BUTTON" && t?.tagName !== "A") {
         e.preventDefault();
-        const rows = listRef.current?.querySelectorAll<HTMLElement>(".row-line");
-        rows?.[cursorIdx]?.click();
+        rows()?.[cursorIdx]?.querySelector<HTMLButtonElement>("button.lg-disclosure")?.click();
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [active, events.length, cursorIdx]);
+  }, [active, singleKeys, events.length, cursorIdx]);
 
   // Focus the box when the shell asks for it (the "/" shortcut).
   useEffect(() => {
@@ -154,46 +161,49 @@ export function Search({ active, theme, onUnauthorized, handleRef }: Props) {
   const services: Facet[] = stats?.facets?.service ?? [];
   const total = result ? fmtNum(result.total) + (result.total_capped ? "+" : "") : "0";
 
+
   return (
-    <section className="view" id="view-search">
-      <div className="querybar">
+    <section className="lg-view" id="view-search" aria-labelledby="search-title">
+      <h1 className="o-visually-hidden" id="search-title" tabIndex={-1}>Search</h1>
+      <div className="lg-toolbar">
         <form
-          className="field"
+          className="lg-search"
           id="search-form"
+          role="search"
           onSubmit={(e) => {
             e.preventDefault();
             apply(draft);
           }}
         >
-          <svg className="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
+          <label className="o-visually-hidden" htmlFor="q">Query</label>
+          <svg className="lg-search__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
           <input
             id="q"
             ref={inputRef}
+            className="o-input lg-search__input"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             autoComplete="off"
             spellCheck={false}
             placeholder="level=error service=checkout-api timeout"
+            aria-describedby={overridden ? "range-override" : undefined}
           />
-          <span className="kbd">/</span>
+          {singleKeys && <span className="o-kbd lg-search__kbd" aria-hidden="true">/</span>}
         </form>
-        <div
-          className={`select${overridden ? " is-overridden" : ""}`}
-          id="range-select"
-          title={overridden ? "The query sets its own time range, so this picker is ignored." : ""}
+        <label className="o-visually-hidden" htmlFor="range">Time range</label>
+        <select
+          id="range"
+          className="o-input lg-select"
+          value={range}
+          onChange={(e) => apply(draft, e.target.value)}
+          aria-describedby={overridden ? "range-override" : undefined}
         >
-          <svg className="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-          <select id="range" value={range} onChange={(e) => apply(draft, e.target.value)}>
-            <option value="15m">Last 15 minutes</option>
-            <option value="1h">Last 1 hour</option>
-            <option value="6h">Last 6 hours</option>
-            <option value="24h">Last 24 hours</option>
-            <option value="168h">Last 7 days</option>
-            <option value="">All time</option>
-          </select>
-        </div>
-        <button className="btn-primary" id="search-btn" onClick={() => apply(draft)}>Search</button>
-        {overridden && <span className="range-override" id="range-override">query sets the range</span>}
+          {RANGES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+        </select>
+        <button type="button" className="o-btn o-btn--primary" id="search-btn" onClick={() => apply(draft)}>Search</button>
+        {overridden && (
+          <span className="o-caption lg-note" id="range-override">The query sets its own time range, so the picker is ignored.</span>
+        )}
       </div>
 
       <FilterBar
@@ -205,50 +215,46 @@ export function Search({ active, theme, onUnauthorized, handleRef }: Props) {
         onToggleWrap={() => setWrap((w) => !w)}
       />
 
-      <div className="hist-panel" id="hist-panel">
-        <div className="hist-head">
-          <div className="hist-title">Events over time</div>
-          <div className="hist-sub" id="hist-sub">{hover}</div>
-          <div className="fb-spacer" />
-          <div className="hist-total">
+      <section className="lg-hist" id="hist-panel" aria-labelledby="hist-title">
+        <div className="lg-hist__head">
+          <h2 className="lg-card__title" id="hist-title">Events over time</h2>
+          <span className="lg-hist__hover" id="hist-sub">{hover}</span>
+          <span className="lg-spacer" />
+          <span className="lg-hist__total">
             <strong id="hist-count">{fmtNum(stats?.total)}</strong>
-            <span id="hist-took">events · {stats?.took_ms ?? 0}ms</span>
-          </div>
+            <span id="hist-took" className="o-caption"> events · {stats?.took_ms ?? 0}ms</span>
+          </span>
         </div>
-        <div id="bars-wrap">
-          <Histogram
-            buckets={stats?.histogram ?? []}
-            theme={theme}
-            onHover={setHover}
-            onSelect={(from, to) => apply(withRange(draft, from, to))}
-          />
-        </div>
-        <div className="hist-foot">
-          <span className="hist-axis" />
-          <span className="hist-hint">drag to zoom a time range</span>
-          <span className="hist-axis" />
-        </div>
-      </div>
+        <Histogram
+          buckets={stats?.histogram ?? []}
+          period={hasTimeDirective(query) ? "in the range the query sets" : rangePeriod(range)}
+          hint="drag to zoom a time range"
+          loaded={loaded}
+          onHover={setHover}
+          onSelect={(from, to) => apply(withRange(draft, from, to))}
+        />
+      </section>
 
-      <div className="results-toolbar">
-        <div className="rt-left">
+      <div className="lg-results-bar">
+        <p className="lg-results-bar__count" role="status">
           <strong id="match-count">
             {isAgg
               ? `${fmtNum(agg?.rows?.length ?? 0)} ${agg?.rows?.length === 1 ? "row" : "rows"}`
               : `${total} matching events`}
-          </strong>
-          <span id="match-sub">
+          </strong>{" "}
+          <span id="match-sub" className="o-caption">
             {isAgg
               ? `${agg?.took_ms ?? 0}ms`
               : result && (result.total_capped || events.length < result.total)
                 ? `showing ${fmtNum(events.length)}`
                 : ""}
           </span>
-        </div>
+        </p>
         {!isAgg && (
-          <div className="rt-right">
+          <div className="lg-results-bar__actions">
             <button
-              className="chip"
+              type="button"
+              className="o-btn o-btn--secondary"
               id="export-ndjson"
               title="Download all matches as NDJSON"
               onClick={() =>
@@ -258,7 +264,8 @@ export function Search({ active, theme, onUnauthorized, handleRef }: Props) {
               Export NDJSON
             </button>
             <button
-              className="chip"
+              type="button"
+              className="o-btn o-btn--secondary"
               id="export-csv"
               title="Download all matches as CSV"
               onClick={() =>
@@ -268,23 +275,41 @@ export function Search({ active, theme, onUnauthorized, handleRef }: Props) {
               Export CSV
             </button>
             <button
-              className="chip"
+              type="button"
+              className="o-btn o-btn--secondary"
               id="order-chip"
               onClick={() => apply(draft, range, order === "newest" ? "oldest" : "newest")}
             >
-              <span>{order === "newest" ? "Newest first" : "Oldest first"}</span>
-              <svg className="ico-sm" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg>
+              {order === "newest" ? "Newest first" : "Oldest first"}
+              <svg className="lg-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
             </button>
           </div>
         )}
       </div>
 
+      {failed && (
+        <Notice status="critical" title="The search failed." role="alert"
+                action={<button type="button" className="o-btn o-btn--secondary" onClick={() => run(query, range, order)}>Try again</button>}>
+          {failed}
+        </Notice>
+      )}
+
       {isAgg ? (
         <>
-          <div className="agg-wrap" id="agg-wrap">
-            <table className="agg" id="agg-table">
+          {aggError && <Notice status="critical" title="The aggregation failed." id="agg-note" role="alert">{aggError}</Notice>}
+          {!aggError && agg?.truncated && (
+            <Notice status="warning" id="agg-note">
+              Showing the largest groups only — more groups matched than can be returned. Narrow the query or group by a lower-cardinality field.
+            </Notice>
+          )}
+          <div className="o-table-wrap lg-scroll lg-agg" id="agg-wrap" role="region" aria-label="Aggregation results" tabIndex={0}>
+            <table className="o-table" id="agg-table">
               <thead>
-                <tr>{(agg?.columns ?? []).map((c) => <th key={c}>{c}</th>)}</tr>
+                <tr>
+                  {(agg?.columns ?? []).map((c, j) => (
+                    <th key={c} scope="col" className={j >= (agg?.group_columns ?? 0) ? "o-table__num" : undefined}>{c}</th>
+                  ))}
+                </tr>
               </thead>
               <tbody>
                 {(agg?.rows ?? []).map((r, i) => {
@@ -296,9 +321,9 @@ export function Search({ active, theme, onUnauthorized, handleRef }: Props) {
                   return (
                     <tr key={i}>
                       {r.map((v, j) => (
-                        <td key={j} className={typeof v === "number" ? "num" : "label"}>
+                        <td key={j} className={typeof v === "number" ? "o-table__num" : undefined}>
                           {typeof v === "number" && j === firstMeasure && (
-                            <span className="barfill" style={{ width: Math.max(2, Math.round((v / max) * 60)) }} />
+                            <span className="lg-barfill" aria-hidden="true" style={{ width: Math.max(2, Math.round((v / max) * 60)) }} />
                           )}
                           {fmtCell(v)}
                         </td>
@@ -308,32 +333,38 @@ export function Search({ active, theme, onUnauthorized, handleRef }: Props) {
                 })}
               </tbody>
             </table>
+            {!aggError && loaded && !(agg?.rows ?? []).length && (
+              <div className="o-state o-state--empty">
+                <span className="o-state__glyph" aria-hidden="true">○</span>
+                <p className="o-state__title">No matching events</p>
+                <p className="o-state__body">Nothing in this time range matches the query.</p>
+              </div>
+            )}
           </div>
-          {(aggError || agg?.truncated || !(agg?.rows ?? []).length) && (
-            <div className="hint agg-note" id="agg-note">
-              {aggError
-                ? aggError
-                : agg?.truncated
-                  ? "Showing the largest groups only — more groups matched than can be returned. Narrow the query or group by a lower-cardinality field."
-                  : "No matching events in this time range."}
-            </div>
-          )}
         </>
       ) : (
         <>
-          <div className="col-header" id="col-header">
-            <span>Time</span><span>Level</span><span>Service</span><span>Message</span><span />
-          </div>
           <EventList
             events={events}
+            label="Search results"
             cursorIdx={cursorIdx}
             wrap={wrap}
             listRef={listRef}
             onFilter={(t) => apply(addTerm(draft, t))}
+            empty={
+              loaded && !failed ? (
+                <div className="o-state o-state--empty" id="search-empty">
+                  <span className="o-state__glyph" aria-hidden="true">○</span>
+                  <p className="o-state__title">No matching events</p>
+                  <p className="o-state__body">Adjust your query or time range.</p>
+                </div>
+              ) : null
+            }
           />
-          {cursor && <button className="load-more" id="load-more" onClick={loadMore}>Load more</button>}
-          {loaded && events.length === 0 && (
-            <div className="empty" id="search-empty">No matching events. Adjust your query or time range.</div>
+          {cursor && (
+            <div className="lg-list-foot">
+              <button type="button" className="o-btn o-btn--secondary" id="load-more" onClick={loadMore}>Load more</button>
+            </div>
           )}
         </>
       )}
