@@ -43,6 +43,10 @@ export function App() {
       const t = e.target as HTMLElement | null;
       const inField = !!t && ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName);
 
+      // Another modal dialog (a delete confirm) owns the keyboard while open:
+      // no palette on top of it and no view change underneath it.
+      const otherDialog = !paletteOpen && !!document.querySelector("dialog[open]");
+      if (otherDialog) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen(true);

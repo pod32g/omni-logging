@@ -6,6 +6,9 @@ export interface Command {
   run: () => void;
 }
 
+/** The view host currently shown in <main>. */
+const shownView = () => document.querySelector<HTMLElement>("#content .lg-view-host:not([hidden])");
+
 const KIND: Record<Command["kind"], string> = { go: "Go to", filter: "Filter", act: "Action", search: "Search" };
 
 interface Props {
@@ -31,6 +34,7 @@ export function CommandPalette({ open, commands, onClose, onSearch }: Props) {
   const dlgRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
+  const viewAtOpen = useRef<HTMLElement | null>(null);
 
   const items = useMemo<Command[]>(() => {
     const t = term.trim().toLowerCase();
@@ -45,6 +49,7 @@ export function CommandPalette({ open, commands, onClose, onSearch }: Props) {
     if (!d) return;
     if (open && !d.open) {
       returnTo.current = document.activeElement as HTMLElement | null;
+      viewAtOpen.current = shownView();
       setTerm("");
       setSel(0);
       d.showModal();
@@ -70,12 +75,14 @@ export function CommandPalette({ open, commands, onClose, onSearch }: Props) {
       // Escape (the native cancel) and close() both end here.
       onClose={() => {
         onClose();
-        // Back to where the user was; after a command that switched views,
-        // to the new view's heading instead (app-shell.md, focus management).
+        // A command that switched views puts focus on the new view's heading;
+        // otherwise focus goes back where it was (app-shell.md, focus
+        // management). <body> is not a place to go back to.
         const back = returnTo.current;
         returnTo.current = null;
-        if (back && back.isConnected && back.getClientRects().length) back.focus();
-        else document.querySelector<HTMLElement>("#content .lg-view-host:not([hidden]) h1")?.focus();
+        const switched = shownView() !== viewAtOpen.current;
+        if (!switched && back && back !== document.body && back.isConnected && back.getClientRects().length) back.focus();
+        else shownView()?.querySelector<HTMLElement>("h1")?.focus();
       }}
       onClick={(e) => {
         // A click on the backdrop lands on the <dialog> itself.

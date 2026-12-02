@@ -106,21 +106,24 @@ export function Alerts({ active, onUnauthorized }: Props) {
   }
 
   // A confirmed delete removes the row whose button opened the dialog, so the
-  // focus omni-ui.js returned to that button is lost with it. Put it somewhere
-  // that still exists.
-  function refocus(fallback: HTMLElement | null) {
-    requestAnimationFrame(() => {
-      const a = document.activeElement;
-      if (!a || a === document.body || !a.isConnected) fallback?.focus();
-    });
-  }
+  // focus omni-ui.js returned to that button is lost with it. Once the lists
+  // have re-rendered without the row (an effect, so after React's commit),
+  // put focus on something that still exists.
+  const justDeleted = useRef<"rule" | "chan" | null>(null);
+  useEffect(() => {
+    const which = justDeleted.current;
+    if (!which) return;
+    justDeleted.current = null;
+    const a = document.activeElement;
+    if (!a || a === document.body || !a.isConnected) (which === "rule" ? newRuleRef.current : chanTitleRef.current)?.focus();
+  }, [rules, channels]);
 
   async function deleteRule(r: AlertRule) {
     try {
       await apiSend("DELETE", `/api/v1/alerts/${r.id}`);
       if (editing?.id === r.id) setEditing(null);
+      justDeleted.current = "rule";
       await load();
-      refocus(newRuleRef.current);
     } catch (e) {
       if (e instanceof Unauthorized) onUnauthorized();
     }
@@ -129,8 +132,8 @@ export function Alerts({ active, onUnauthorized }: Props) {
   async function deleteChannel(c: Channel) {
     try {
       await apiSend("DELETE", `/api/v1/alerts/channels/${c.id}`);
+      justDeleted.current = "chan";
       await load();
-      refocus(chanTitleRef.current);
     } catch (e) {
       if (e instanceof Unauthorized) onUnauthorized();
     }
