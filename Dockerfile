@@ -16,7 +16,10 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-# Replace the committed bundle with the one just built from source.
+# Replace the committed bundle with the one just built from source. Remove it
+# first: the deploy rsyncs without --delete, so a merge would keep old hashed
+# assets beside the new ones (and the embed test reads the first stylesheet).
+RUN rm -rf ./internal/web/dist
 COPY --from=ui /dist/ ./internal/web/dist/
 # Security checks are part of the image build so CI cannot publish an image
 # whose tests fail or whose reachable Go symbols have known vulnerabilities.
