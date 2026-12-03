@@ -1,7 +1,7 @@
 /* Omni-logging UI: the layout Omni UI does not provide.
  *
  * Colour, type, controls, tags, notices, tables, dialogs and the palette come
- * from omni-ui.css (0.5.0), linked from index.html before this file, with
+ * from omni-ui.css (0.6.0), linked from index.html before this file, with
  * <html data-tint="cobalt" data-profile="operator">: an ops console, always
  * dark and compact (omni-ui ADR 0001 D6). This file uses --omni-* semantic
  * tokens only and defines no colours of its own; a Go test enforces that.
@@ -16,10 +16,11 @@
  */
 
 /* body never scrolls: the shell fills the window. o-visually-hidden is
-   position:absolute; since 0.5.0 an .o-btn is positioned, so hidden text inside
-   a button stays in it, but the views' hidden headings, labels and chart
-   summaries are not in buttons. The positioned shell and scrollers keep those
-   from escaping and growing the document. */
+   position:absolute. Omni UI positions its own boxes (.o-btn since 0.5.0;
+   o-code, o-dialog__body, o-tabs and o-palette__list since 0.6.0), but the
+   views' hidden headings, labels and chart summaries sit in this app's own
+   scrollers, so the shell and scrollers are positioned to keep that text from
+   escaping and growing the document. */
 .lg-body { margin: 0; overflow: hidden; }
 .lg-shell { position: relative; height: 100vh; overflow: hidden; }
 .lg-spacer { flex: 1; }
@@ -177,11 +178,6 @@
 
 /* ---------- overview ---------- */
 .lg-dash { padding: var(--omni-space-4); display: flex; flex-direction: column; gap: var(--omni-space-3); }
-/* A tile that searches is an o-stat--link. The views are client state, not
-   routes, so it is a <button>, and o-stat--link assumes an <a>: the button
-   keeps its own font and centred text (0.5.0 resets button.o-shell__link, not
-   this). */
-.lg-stat-btn { font: inherit; text-align: start; }
 
 .lg-dash-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: var(--omni-space-3); align-items: start; }
 

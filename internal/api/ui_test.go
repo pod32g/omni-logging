@@ -50,7 +50,7 @@ func TestDocsPageUsesOmniUI(t *testing.T) {
 	if !strings.Contains(body, `<html lang="en" data-tint="cobalt">`) {
 		t.Error(`/docs must set data-tint="cobalt" on <html>`)
 	}
-	bundle, own := strings.Index(body, `href="/omni-ui.css?v=0.5.0"`), strings.Index(body, `href="/docs.css"`)
+	bundle, own := strings.Index(body, `href="/omni-ui.css?v=0.6.0"`), strings.Index(body, `href="/docs.css"`)
 	if bundle < 0 || own < 0 || bundle > own {
 		t.Error("/docs must link /omni-ui.css before /docs.css")
 	}

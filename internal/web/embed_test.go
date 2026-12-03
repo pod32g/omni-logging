@@ -200,11 +200,11 @@ func TestUIFunctionalityIsPresent(t *testing.T) {
 // Omni UI is the shared design system of the Omni products. Its bundle is
 // copied in unedited from a release tag (omni-ui docs/ADOPTING.md): the
 // product never patches it, and a later release replaces both files at once.
-// The hashes are those of `git show 0.5.0:dist/omni-ui.css` and `…/omni-ui.js`.
+// The hashes are those of `git show 0.6.0:dist/omni-ui.css` and `…/omni-ui.js`.
 const (
-	omniUIVersion   = "0.5.0"
-	omniUICSSSHA256 = "950d7ea3b902ce8164dc8b14482b70978e6967c828f74382f4dfc9f650c2b5d5"
-	omniUIJSSHA256  = "b3a61ebf04c434014d72d5fd89a7bb8f418577093473f741775377217f4aef87"
+	omniUIVersion   = "0.6.0"
+	omniUICSSSHA256 = "0ac2b8c1ce496a331f86ba013dec33772be6bedc8ab27d8834d34e8d82c13e2e"
+	omniUIJSSHA256  = "cf397b9cf5ea377992fd8885052ea07d22b7d11fa4b2e50dfa16becb1b84fd14"
 )
 
 // TestOmniUIBundleIsPinned: the Omni UI files ship beside the app bundle, at the

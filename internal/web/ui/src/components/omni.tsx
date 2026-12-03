@@ -1,4 +1,4 @@
-// Thin local components over the Omni UI CSS classes (omni-ui 0.5.0 has no
+// Thin local components over the Omni UI CSS classes (omni-ui 0.6.0 has no
 // React wrappers). Each one renders the markup its spec gives and nothing
 // more, so they can be replaced by shared wrappers when those exist.
 
